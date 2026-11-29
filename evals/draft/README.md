@@ -4,6 +4,9 @@ Runs the app's researched draft (the same input the draft route streams, built b
 whose right answers are known, saves everything the run did, and checks the plan in code. It spends real money, about
 $1 to $2 a run, so run it on demand; nothing here runs in CI.
 
+One difference from the app: a new draft stops at its top level, and the eval also plans the first unit's branch
+(`planFirstBranch`), as a learner does on planning Week 1, so the checks can read the days. A run's time includes it.
+
 ## Running
 
 ```bash

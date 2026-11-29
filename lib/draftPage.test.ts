@@ -4,7 +4,7 @@ import { LISTED_PROBLEMS } from "@/lib/__fixtures__/problemList";
 import { practiceRowsFor, readRowsFor, rowBrief } from "@/components/pensieve/ReadTable";
 import { findNode, makeNode, makeRoot, type PlanNode } from "@/lib/planTree";
 import type { Material, MaterialRef, PracticeRef } from "@/lib/schemas/material";
-import { adjustAnswer, allUnitIds, daysToSplit, newUnitIds, adjustOpening, defaultOpen, lengthLabel, lockLine, nextLeafLabel, openRows, rowLine, touches, unitHours } from "./draftPage";
+import { adjustAnswer, allUnitIds, daysToSplit, newUnitIds, adjustOpening, defaultOpen, lengthLabel, lockLine, nextLeafLabel, openRows, rowLine, touches, unitHours, draftedLine } from "./draftPage";
 
 const bank: Material = { ...AIE_MATERIALS.find((m) => m.id === "evals")!, id: "nc", title: "NeetCode 150", backbone: false, practice: LISTED_PROBLEMS };
 const byId = new Map<string, Material>([...AIE_MATERIALS, bank].map((m) => [m.id, m]));
@@ -64,6 +64,27 @@ describe("rowLine", () => {
     expect(line).toContain("Problems (2)");
     expect(line).not.toContain(withWork.summary);
     expect(practiceRowsFor(doing, byId)).toHaveLength(2);
+  });
+});
+
+describe("draftedLine", () => {
+  const heading = (id: string, level: "week" | "month", len: number) => makeNode({ id, level, title: id, summary: "", len });
+  const ask = "Ask why something sits where it does, or tell me what to change.";
+
+  it("says a plan of weeks is an outline whose weeks are planned when reached", () => {
+    const root = makeRoot([heading("w1", "week", 5), heading("w2", "week", 5)]);
+    expect(draftedLine(root, 2)).toBe(`Drafted 2 weeks as an outline; none is split into days yet. Each gets planned when you reach it, with what you actually learned. ${ask}`);
+  });
+  it("names weeks as what a month is not split into yet", () => {
+    const root = makeRoot([heading("m1", "month", 20), heading("m2", "month", 20), heading("m3", "month", 20)]);
+    expect(draftedLine(root, 12)).toBe(`Drafted 12 weeks as 3 months; none is split into weeks yet. Each gets planned when you reach it, with what you actually learned. ${ask}`);
+  });
+  it("does not call week leaves headings", () => {
+    const root = makeRoot([makeNode({ id: "w1", level: "week", title: "w1", summary: "", len: 5, budgetHours: 6 })]);
+    expect(draftedLine(root, 1)).toBe(`Drafted 1 week of weekly goals, each with its own time budget. ${ask}`);
+  });
+  it("counts the days of a one-week plan", () => {
+    expect(draftedLine(makeRoot([day("d1"), day("d2")]), 1)).toBe("Drafted 2 days, one topic each. Ask me why something sits where it does, or tell me what to change.");
   });
 });
 

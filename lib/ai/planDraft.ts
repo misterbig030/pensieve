@@ -60,7 +60,7 @@ export const DRAFT_BUDGET_MS = 285_000;
 export const ALLOCATE_TIMEOUT_MS = 90_000;
 /** Kept back from the allocation for the top-level outline, which the draft cannot do without. */
 export const OUTLINE_RESERVE_MS = 90_000;
-/** The least time left to start the first unit's children; with less, the step is skipped. */
+/** The least time left to start a level of the first branch; with less, the step is skipped. */
 export const STEP_MIN_MS = 60_000;
 /** Outline calls retry a failed request once at most: a second Opus attempt eats the time the next level needs. */
 const OUTLINE_MAX_RETRIES = 1;
@@ -664,12 +664,13 @@ export interface StreamPlanDraftInput extends Omit<PlanDraftRequest, "materials"
   /** When the draft must be done (epoch ms): the steps share what is left, and drop what does not fit. */
   deadline?: number;
   log?: GenerationLogContext;
+  /** Also plan the first unit's branch (`draftFirstBranch`). The app leaves it unset; the eval sets it to read the days. */
+  planFirstBranch?: boolean;
 }
 
 /**
- * Drafts a new plan: the allocation (unless a split is given), then the top-level units, then the first unit's
- * children, then the first grandchild's children while the first branch is still made of headings. Later units stay
- * headings until the learner reaches them.
+ * Drafts a new plan: the allocation (unless a split is given), then the top-level units. They stay headings until the
+ * learner plans them, unless they are leaves already, so the plan is theirs to read as soon as its outline is.
  */
 export async function* streamPlanDraft(input: StreamPlanDraftInput): AsyncGenerator<PlanDraftEvent> {
   const topLevel = topLevelFor(input.weeks);
@@ -725,8 +726,7 @@ export async function* streamPlanDraft(input: StreamPlanDraftInput): AsyncGenera
     }
   }
 
-  // The first unit's children, while the draft's time allows: a unit left as a heading is planned when it is reached.
-  costUsd += yield* draftFirstBranch(ctx, root, root.children?.[0], input.log);
+  if (input.planFirstBranch) costUsd += yield* draftFirstBranch(ctx, root, root.children?.[0], input.log);
 
   yield { type: "finish", root: layout(root), costUsd };
 }
@@ -801,6 +801,8 @@ export interface StreamResearchedDraftInput extends PlanDraftRequest {
   /** When the draft must be done (epoch ms); research runs first, and the steps after it share what is left. */
   deadline?: number;
   log?: GenerationLogContext;
+  /** As `StreamPlanDraftInput.planFirstBranch`. */
+  planFirstBranch?: boolean;
   /** Tests and the eval inject these; the app uses the defaults. */
   research?: Pick<ResearchMaterialsInput, "fetcher" | "books" | "caps" | "structure">;
 }

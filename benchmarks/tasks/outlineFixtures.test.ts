@@ -129,7 +129,7 @@ async function recordDraft(request: DraftRequestBody, delayMs?: (prompt: string)
   const calls: ModelCall[] = [ALLOCATE_CALL];
   let plan: PlanNode | null = null;
   const outlineModel = { model: scriptedModel(delayMs, count), id: "anthropic/claude-opus-5.5" as const, keyOwner: "app" as const };
-  for await (const event of streamPlanDraft({ ...request, materials: MATERIALS, split: SPLIT, outlineModel, log: { onCall: (call) => void calls.push({ ...call, endedAt: Date.now() }) } })) {
+  for await (const event of streamPlanDraft({ ...request, materials: MATERIALS, split: SPLIT, outlineModel, planFirstBranch: true, log: { onCall: (call) => void calls.push({ ...call, endedAt: Date.now() }) } })) {
     if (event.type === "finish") plan = event.root;
   }
   return {

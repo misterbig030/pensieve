@@ -86,7 +86,7 @@ describe("streamPlanDraft with materials", () => {
       );
     const calls: ModelCall[] = [];
     const events: PlanDraftEvent[] = [];
-    for await (const event of streamPlanDraft({
+    for await (const event of streamPlanDraft({ planFirstBranch: true,
       topic: "LLM engineering",
       weeks: 4, daysPerWeek: 7,
       granularity: "day",
@@ -680,7 +680,7 @@ describe("breaches while drafting", () => {
     const weeks = [week("W1", ["M1.1", "M1.2"]), week("W2", ["M1.3"]), week("W3", ["M1.4"]), week("W4", ["M1.5"])];
     mockedStreamObject.mockReturnValueOnce(fakeStream(weeks)).mockReturnValueOnce(fakeStream(dayUnits([1, 3])));
     let root: PlanNode | null = null;
-    for await (const e of streamPlanDraft({ ...ctx, weeks: 4, daysPerWeek: 2, granularity: "day" })) if (e.type === "finish") root = e.root;
+    for await (const e of streamPlanDraft({ planFirstBranch: true, ...ctx, weeks: 4, daysPerWeek: 2, granularity: "day" })) if (e.type === "finish") root = e.root;
     expect(mockedStreamObject).toHaveBeenCalledTimes(2);
     const w1 = root!.children![0];
     expect(w1.problems).toEqual(expect.arrayContaining(["Week 1 · Day 2 reads AI Engineering ch. 3, which Week 1 did not reserve."]));
@@ -988,7 +988,7 @@ describe("item lists while drafting", () => {
     mockedStreamObject.mockReturnValueOnce(fakeStream(weeks)).mockReturnValueOnce(fakeStream(days));
     const calls: ModelCall[] = [];
     let root: PlanNode | null = null;
-    for await (const e of streamPlanDraft({ ...ctx, weeks: 3, granularity: "day", log: { onCall: (c) => void calls.push(c) } })) if (e.type === "finish") root = e.root;
+    for await (const e of streamPlanDraft({ planFirstBranch: true, ...ctx, weeks: 3, granularity: "day", log: { onCall: (c) => void calls.push(c) } })) if (e.type === "finish") root = e.root;
     const prompt = (mockedStreamObject.mock.calls[0][0] as { prompt: string }).prompt;
     expect(prompt).not.toContain("from item");
     const run = (from: number, to: number) => [{ format: "problem-set", id: "M2", note: null, itemFrom: from, itemTo: to }];
@@ -1036,6 +1036,24 @@ describe("the draft's time budget", () => {
     return finish;
   };
 
+  it.each([
+    { name: "a plan of weeks", weeks: 4, units: 4 },
+    { name: "a plan of months", weeks: 12, units: 3 },
+  ])("drafts only the top level of $name: no unit is planned further", async ({ weeks, units }) => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream(weekUnits(units)));
+    const events: PlanDraftEvent[] = [];
+    for await (const e of streamPlanDraft({ topic: "Git", weeks, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT })) events.push(e);
+    expect(mockedStreamObject).toHaveBeenCalledTimes(1);
+    expect(finishOf(events).root.children!.map((u) => u.children)).toEqual(Array(units).fill(null));
+  });
+
+  it("plans the first unit's branch too when asked, as the eval does to read the days", async () => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream(weekUnits(4))).mockReturnValueOnce(fakeStream(dayUnits(5)));
+    const events: PlanDraftEvent[] = [];
+    for await (const e of streamPlanDraft({ topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, planFirstBranch: true })) events.push(e);
+    expect(finishOf(events).root.children![0].children).toHaveLength(5);
+  });
+
   it("gives the allocation and the outline the request's signal with the deadline, and one retry at most", async () => {
     mockedStreamObject.mockReturnValueOnce(fakeStream(weekUnits(4)));
     const signal = new AbortController().signal;
@@ -1075,7 +1093,7 @@ describe("the draft's time budget", () => {
   it("leaves the first unit a heading when too little time is left to plan its children", async () => {
     mockedStreamObject.mockReturnValueOnce(fakeStream(weekUnits(4)));
     const events: PlanDraftEvent[] = [];
-    for await (const e of streamPlanDraft({ topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline: Date.now() + STEP_MIN_MS - 1_000 })) events.push(e);
+    for await (const e of streamPlanDraft({ planFirstBranch: true, topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline: Date.now() + STEP_MIN_MS - 1_000 })) events.push(e);
     expect(mockedStreamObject).toHaveBeenCalledTimes(1);
     expect(finishOf(events).root.children![0].children).toBeNull();
   });
@@ -1096,7 +1114,7 @@ describe("the draft's time budget", () => {
     } as unknown as ReturnType<typeof streamObject>;
     mockedStreamObject.mockReturnValueOnce(fakeStream(weekUnits(4))).mockReturnValueOnce(late);
     const events: PlanDraftEvent[] = [];
-    for await (const e of streamPlanDraft({ topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline })) events.push(e);
+    for await (const e of streamPlanDraft({ planFirstBranch: true, topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline })) events.push(e);
     expect(events.filter((e) => e.type === "node" && e.node.level === "day").length).toBeGreaterThan(0);
     const finish = finishOf(events);
     expect(finish.root.children).toHaveLength(4);
@@ -1136,7 +1154,7 @@ describe("the draft's time budget", () => {
     });
     const services: ServiceEvent[] = [];
     const events: PlanDraftEvent[] = [];
-    for await (const e of streamPlanDraft({ topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline, log: { onService: (e) => void services.push(e) } })) events.push(e);
+    for await (const e of streamPlanDraft({ planFirstBranch: true, topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline, log: { onService: (e) => void services.push(e) } })) events.push(e);
     expect(finishOf(events).root.children![0].children).toBeNull();
     expect(services).toEqual([]);
   });
@@ -1153,7 +1171,7 @@ describe("the draft's time budget", () => {
     } as unknown as ReturnType<typeof streamObject>;
     mockedStreamObject.mockReturnValueOnce(fakeStream(weekUnits(4))).mockReturnValueOnce(broken);
     const run = async () => {
-      for await (const e of streamPlanDraft({ topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline: Date.now() + DRAFT_BUDGET_MS })) void e;
+      for await (const e of streamPlanDraft({ planFirstBranch: true, topic: "Git", weeks: 4, daysPerWeek: 5, granularity: "day", materials: [], split: SPLIT, deadline: Date.now() + DRAFT_BUDGET_MS })) void e;
     };
     await expect(run()).rejects.toThrow("boom");
   });
