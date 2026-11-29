@@ -59,8 +59,11 @@ export function NewTrackForm() {
       const text = await file.text();
       const result = await importPlanAction({ fileName: file.name, text });
       if (result.calls?.length) pushModelCalls(result.calls);
-      if (result.ok) setImported({ fileName: file.name, text, plan: result.plan });
-      else setFailure({ fileName: file.name, reason: result.reason, message: result.message, resetsAt: result.resetsAt });
+      if (result.ok) {
+        // The plan replaces the form in place: show it from its top, not from where the import box was.
+        window.scrollTo(0, 0);
+        setImported({ fileName: file.name, text, plan: result.plan });
+      } else setFailure({ fileName: file.name, reason: result.reason, message: result.message, resetsAt: result.resetsAt });
     } catch {
       // Any other failure (a model or schema error) throws: keep the learner here with a short message.
       setFailure({ fileName: file.name, reason: "failed", message: FAILED_MESSAGE });

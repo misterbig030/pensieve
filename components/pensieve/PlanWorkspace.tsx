@@ -208,6 +208,9 @@ export function PlanWorkspace(props: PlanWorkspaceProps) {
   }, []);
 
   const streamDraft = useCallback(async () => {
+    // The draft view replaces the form, or the last attempt, in place, so the window keeps its old scroll. Lower down,
+    // the browser's scroll anchoring would push the research card off the top as its log grows; at the top it does not.
+    window.scrollTo(0, 0);
     setDrafting(true);
     setError(null);
     setErrorCode(null);
@@ -786,7 +789,8 @@ export function PlanWorkspace(props: PlanWorkspaceProps) {
   );
 
   return (
-    // Full width up to the page's own cap: the page's main shrinks to its content otherwise, and the columns with it.
+    // Full width up to the page's own cap. The pages that hold this put w-full on their main, which would otherwise shrink
+    // to its content, and the columns with it.
     // On wide screens the page's bottom padding (PageShell's pb-24) moves inside the plan column, so the grid row runs to
     // the page's end and the sticky right column is never pushed up past the top of the screen at the end of a scroll.
     <div className="w-full space-y-6 min-[901px]:-mb-24">
