@@ -3,7 +3,7 @@
 **An AI study planner. Tell it what you want to learn and how much time you have; it researches the topic, keeps only
 materials it could check are real, and builds a day-by-day plan you can follow and change by chatting.**
 
-[Live app](https://pensieve-mvp-green.vercel.app) · [What it does](#what-it-does) ·
+[Live app](https://pensieve-mvp.app) · [What it does](#what-it-does) ·
 [Engineering highlights](#engineering-highlights) · [Tech stack](#tech-stack) · [Run it locally](#run-it-locally)
 
 <!--
