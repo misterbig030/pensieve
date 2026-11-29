@@ -116,15 +116,23 @@ export function materialPlacement(root: PlanNode, materials: Material[], selecte
  * list, so runs are found over places and each end is printed by the book's own number, as the pane prints it.
  */
 function partOf(uses: Use[], material: Material): string {
-  const number = (c: number) => material.toc?.chapters[c - 1]?.n ?? c;
-  const chapters = [...new Set(uses.flatMap((u) => (u.chapter ? [u.chapter] : [])))].sort((a, b) => a - b);
+  const chapters = uses.flatMap((u) => (u.chapter ? [u.chapter] : []));
   const items = mergeRuns(uses.flatMap((u) => (u.items ? [u.items] : [])));
   return [
-    chapters.length > 0 && `ch. ${runs(chapters.map((c) => [c, c] as [number, number]), number).join(", ")}`,
+    chapters.length > 0 && `ch. ${chapterRuns(material, chapters)}`,
     items.length > 0 && `${items.length === 1 && items[0][0] === items[0][1] ? "item" : "items"} ${runs(items).join(", ")}`,
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/**
+ * "1–2, 5": chapters by their place in the book's list (1-based), as runs. Runs are found over places, and each end is
+ * printed by the book's own number, or by its place in a list without numbers (an essay's or a repo's headings).
+ */
+export function chapterRuns(material: Pick<Material, "toc">, places: number[]): string {
+  const number = (c: number) => material.toc?.chapters[c - 1]?.n ?? c;
+  return runs(places.map((c) => [c, c] as [number, number]), number).join(", ");
 }
 
 function mergeRuns(list: [number, number][]): [number, number][] {

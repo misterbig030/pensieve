@@ -1,4 +1,5 @@
 import { budgetCeiling } from "@/lib/materials";
+import { chapterRuns } from "@/lib/materialUses";
 import { PRACTICE_REGISTRY, type PracticeFormat } from "@/lib/practice";
 import { formatDuration } from "@/lib/researchProgress";
 import { shortTitle } from "@/lib/shortTitle";
@@ -124,6 +125,71 @@ export function rowBrief(row: Pick<ReadRow, "material" | "chapter" | "activity" 
   if (chapter) head = `${review ? "Review of " : ""}${chapter.n !== null ? `${review ? "ch." : "Ch."} ${chapter.n}` : chapter.title}`;
   else head = review ? `Review of ${shortTitle(row.material.title)}` : shortTitle(row.material.title);
   return { head, detail: row.note };
+}
+
+/** A day pane's Read row: a source's chapters of one tier and activity together, or a row that names no chapter alone. */
+export interface ReadGroup {
+  material: Material;
+  tier: MaterialTier;
+  activity: RefActivity;
+  /** The plan's rows it stands for, in the plan's order. */
+  rows: ReadRow[];
+  /** The rows' minutes added up; null when none has any. */
+  minutes: number | null;
+  /** The first row's key. */
+  key: string;
+}
+
+/**
+ * A unit's Read rows with each source's chapters of one tier and activity made one row, where the first of them stands.
+ * A plan reads a source with a chapter list chapter by chapter, so an essay research split into its page headings
+ * would otherwise take one row per heading. A row that names no chapter stays alone: its note is the part it reads.
+ */
+export function groupReadRows(rows: ReadRow[]): ReadGroup[] {
+  const groups: ReadGroup[] = [];
+  const byPart = new Map<string, ReadGroup>();
+  for (const row of rows) {
+    const part = row.chapter ? `${row.material.id}|${row.tier}|${row.activity}` : null;
+    const group = part ? byPart.get(part) : undefined;
+    if (group) {
+      group.rows.push(row);
+      if (row.minutes !== null) group.minutes = (group.minutes ?? 0) + row.minutes;
+      continue;
+    }
+    const fresh: ReadGroup = { material: row.material, tier: row.tier, activity: row.activity, rows: [row], minutes: row.minutes, key: row.key };
+    groups.push(fresh);
+    if (part) byPart.set(part, fresh);
+  }
+  return groups;
+}
+
+/** A row's chapter by its place in the source's list (1-based); null for a row without one the list holds. */
+function placeOf(row: Pick<ReadRow, "material" | "chapter">): number | null {
+  const chapter = row.chapter;
+  const list = row.material.toc?.chapters ?? [];
+  if (!chapter) return null;
+  const at = list.indexOf(chapter);
+  const i = at >= 0 ? at : list.findIndex((c) => c.n === chapter.n && c.title === chapter.title);
+  return i >= 0 ? i + 1 : null;
+}
+
+/** One row's part: its chapter (or review of it) and its note, the note left out when it only repeats the chapter's title. */
+function rowPart(row: ReadRow): string | null {
+  const repeats = row.note !== null && row.chapter !== null && row.note.trim().toLowerCase() === row.chapter.title.trim().toLowerCase();
+  return [partLabel(row), repeats ? null : row.note].filter(Boolean).join(" · ") || null;
+}
+
+/**
+ * A grouped row's part, for the line under its title. One row reads as before ("Ch. 2 Understanding Foundation Models ·
+ * Post-Training"); several read as their run, by the book's own numbers or by place in a list without them, as the
+ * materials column prints it, then each part's title: "Ch. 1–9 · Why senior loops differ; Coding rounds; …".
+ */
+export function groupLine(group: ReadGroup): string | null {
+  if (group.rows.length === 1) return rowPart(group.rows[0]);
+  const places = group.rows.flatMap((r) => placeOf(r) ?? []);
+  const run = places.length > 0 ? `${group.activity === "review" ? "Review of ch." : "Ch."} ${chapterRuns(group.material, places)}` : null;
+  const titles = [...new Set(group.rows.map((r) => r.chapter?.title ?? ""))].filter(Boolean).join("; ");
+  return [run, titles].filter(Boolean).join(" · ") || null;
 }
 
 /** Where a Read row links: the chapter's own page when it has one, else the material's page. */
@@ -266,26 +332,35 @@ export function BudgetBar({ rows, practiceMinutes = 0, budgetMinutes, variant = 
   );
 }
 
-/** Compact Read rows for a planned unit in the plan view: tier, item and part, minutes. `link` is off inside a link. */
+/**
+ * Compact Read rows for a planned unit in the plan view: tier, the source, minutes, and under the source the part it
+ * reads, as the Do rows beside them show their source under the task. A source's chapters are one row (`groupReadRows`),
+ * and the part has a line of its own, so a long title truncating in a narrow column never hides it. `link` is off
+ * inside a link.
+ */
 export function ReadRows({ rows, link = true }: { rows: ReadRow[]; link?: boolean }) {
   return (
-    <div className="grid grid-cols-[56px_minmax(0,1fr)_60px] items-center gap-x-2.5 gap-y-1.5 text-[12.5px]">
-      {rows.map((r) => (
-        <div key={r.key} className="contents">
-          <TierPill tier={r.tier} />
-          <span className="min-w-0 truncate">
-            <ItemLink material={r.material} href={rowHref(r)} className="font-semibold" link={link} />
-            {partLabel(r) && (
-              <span className="text-muted-foreground" title={r.activity === "review" ? REVIEW_HINT : undefined}>
-                {" "}
-                · {partLabel(r)}
+    <div className="grid grid-cols-[56px_minmax(0,1fr)_60px] items-start gap-x-2.5 gap-y-1.5 text-[12.5px]">
+      {groupReadRows(rows).map((g) => {
+        const line = groupLine(g);
+        const parts = g.rows.flatMap((r) => rowPart(r) ?? []).join("\n");
+        return (
+          <div key={g.key} className="contents">
+            <TierPill tier={g.tier} />
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">
+                <ItemLink material={g.material} href={rowHref(g.rows[0])} className="font-semibold" link={link} />
               </span>
-            )}
-            {r.note && <span className="text-muted-foreground"> · {r.note}</span>}
-          </span>
-          <span className="justify-self-end text-neutral-800">{r.minutes !== null ? `${r.minutes} min` : "—"}</span>
-        </div>
-      ))}
+              {line && (
+                <span className="truncate text-[11.5px] text-muted-foreground" title={g.activity === "review" ? `${REVIEW_HINT}\n${parts}` : parts}>
+                  {line}
+                </span>
+              )}
+            </span>
+            <span className="justify-self-end text-neutral-800">{g.minutes !== null ? `${g.minutes} min` : "—"}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
