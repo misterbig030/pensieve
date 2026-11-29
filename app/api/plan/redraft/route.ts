@@ -20,8 +20,9 @@ import { materialListSchema } from "@/lib/schemas/material";
 import { weeksOf } from "@/lib/planTree";
 import { DEFAULT_DAYS_PER_WEEK, DEFAULT_HOURS_PER_WEEK, daysPerWeekSchema, hoursPerWeekSchema, planSplitSchema } from "@/lib/studyTime";
 
-// A whole-plan re-draft runs the outline as a new draft does: the top level, then the first unit's branch. It keeps
-// inside `DRAFT_BUDGET_MS`, as a draft does, rather than running past this limit.
+// A whole-plan re-draft runs the outline as a new draft does: the top level, then the first unit's branch where the plan
+// already had units planned below the top. It keeps inside
+// `DRAFT_BUDGET_MS`, as a draft does, rather than running past this limit.
 export const maxDuration = 300;
 
 /** The chat's body without the transcript, plus what to re-draft: the hours and split pickers re-draft the whole open plan. */

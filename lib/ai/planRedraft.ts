@@ -115,8 +115,8 @@ async function draftBlocksWhole(ctx: DraftLevelInput["ctx"], root: PlanNode, blo
  *
  * - `plan`, or `level` at the top (`parentId: null`): the top-level units up to the last one done or started are kept
  *   unchanged (`keep`); the rest of the plan is re-drafted after them, in blocks when more than `LEAF_CALL_MAX_WEEKS`
- *   week leaves are left (`draftWeekBlocks`). `plan` then plans the first new unit's first branch, as a new plan's first
- *   unit is.
+ *   week leaves are left (`draftWeekBlocks`). `plan` then plans the first new unit's first branch, unless the plan was
+ *   still only its top level (as a new draft leaves it), which it stays.
  * - `level` with a heading: the heading stays and its children are re-drafted. A completed or locked heading or child
  *   throws `LockedNodeError` before any call.
  */
@@ -161,6 +161,8 @@ export async function redraftPlan(input: RedraftInput): Promise<RedraftResult> {
   }
 
   const tops = root.children ?? [];
+  // Read before the open units go: whether any unit had been planned below the top level.
+  const planned = tops.some((unit) => unit.children !== null);
   let last = -1;
   tops.forEach((unit, i) => {
     if (isStarted(unit, input.lockBefore)) last = i;
@@ -182,7 +184,7 @@ export async function redraftPlan(input: RedraftInput): Promise<RedraftResult> {
   const problems = [...top.problems];
   let costUsd = top.costUsd;
 
-  if (scope.kind === "plan") {
+  if (scope.kind === "plan" && planned) {
     const first = top.nodes[0];
     const branch = draftFirstBranch(ctx, root, first, input.log);
     let step = await branch.next();

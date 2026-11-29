@@ -1,5 +1,5 @@
 import { practiceRowsFor, readRowsFor, rowBrief } from "@/components/pensieve/ReadTable";
-import { budgetFor, capitalize, initialOpen, isLocked, labelOf, leavesOf, parentOf, ROOT_ID, topLevelFor, topSpans, weeksOf, type PlanNode } from "@/lib/planTree";
+import { budgetFor, capitalize, initialOpen, isHeading, isLocked, labelOf, leavesOf, parentOf, ROOT_ID, topLevelFor, topSpans, weeksOf, type PlanNode } from "@/lib/planTree";
 import type { Material } from "@/lib/schemas/material";
 import { weeksLabel } from "@/lib/studyTime";
 
@@ -14,6 +14,17 @@ export function lengthLabel(weeks: number, daysPerWeek: number, tops: PlanNode[]
   if (tops.length === 0 && level === "day") return weeksLabel(weeks);
   const n = tops.length > 0 ? tops.length : topSpans(weeks, daysPerWeek).length;
   return `${n} ${level}${n === 1 ? "" : "s"}`;
+}
+
+/** What the conversation says about a new draft's units: days and week leaves are ready, headings are planned later. */
+export function draftedLine(root: PlanNode, weeks: number): string {
+  const tops = root.children ?? [];
+  const ask = "Ask why something sits where it does, or tell me what to change.";
+  const first = tops[0];
+  if (first.level === "day") return `Drafted ${tops.length} days, one topic each. Ask me why something sits where it does, or tell me what to change.`;
+  if (!isHeading(first)) return `Drafted ${weeksLabel(weeks)} of weekly goals, each with its own time budget. ${ask}`;
+  const as = first.level === "month" ? `${tops.length} months; none is split into weeks yet` : "an outline; none is split into days yet";
+  return `Drafted ${weeksLabel(weeks)} as ${as}. Each gets planned when you reach it, with what you actually learned. ${ask}`;
 }
 
 /** Hours a unit is planned for: its own budget, else its share of the learner's weekly hours. */
@@ -33,7 +44,7 @@ export function rowLine(node: PlanNode, byId: ReadonlyMap<string, Material>): st
   return [...reads, ...does].join(" · ");
 }
 
-/** The rows open before the learner touches any: the first unit (and its first week in a month plan), or the way to the current day. */
+/** The rows open before the learner touches any: the first unit (and its first week, where it has weeks), or the way to the current day. */
 export function defaultOpen(root: PlanNode, mode: "create" | "adjust", currentLeafId: string | null): Set<string> {
   if (mode === "adjust") {
     const open = initialOpen(root, currentLeafId);

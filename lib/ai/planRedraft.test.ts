@@ -222,6 +222,14 @@ describe("redraftPlan", () => {
     expect(out.tree.children!.map((w) => w.title)).toEqual(weeks.map((w) => w.title));
   });
 
+  it("plans no branch for a plan that is still only its top level, as a new draft has none", async () => {
+    const headings = layout(makeRoot([1, 2, 3, 4, 5, 6, 7, 8].map((n) => week(n))));
+    mockedStreamObject.mockReturnValueOnce(fakeStream(Array.from({ length: 8 }, (_, i) => ({ title: `New ${i + 1}`, summary: "s" }))));
+    const { tree } = await redraftPlan({ ...base(headings, { kind: "plan" }), lockBefore: 0 });
+    expect(mockedStreamObject).toHaveBeenCalledTimes(1);
+    expect(tree.children!.map((w) => w.children)).toEqual(Array(8).fill(null));
+  });
+
   it("plans no branch when the deadline leaves too little time for it", async () => {
     mockedStreamObject.mockReturnValueOnce(fakeStream(newWeeks(6)));
     const out = await redraftPlan({ ...base(plan(), { kind: "plan" }), deadline: Date.now() + 30_000 });

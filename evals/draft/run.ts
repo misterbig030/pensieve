@@ -148,7 +148,8 @@ export type DraftStream = (args: DraftArgs) => AsyncIterable<PlanDraftEvent | Ca
 
 /** The route's nesting: on the user's key, the guard sits around the draft inside the call-event wrapper. */
 async function* routeDraft({ request, models, deadline, log, key, userId }: DraftArgs): AsyncGenerator<PlanDraftEvent> {
-  const draft = streamResearchedPlanDraft(researchedDraftInput({ request, models, deadline, log }));
+  // The app stops at the top level; the checks also read the first days, as the learner gets them on planning Week 1.
+  const draft = streamResearchedPlanDraft({ ...researchedDraftInput({ request, models, deadline, log }), planFirstBranch: true });
   if (key !== "user" || !userId) {
     yield* draft;
     return;

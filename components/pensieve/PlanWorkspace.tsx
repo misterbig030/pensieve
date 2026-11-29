@@ -17,7 +17,7 @@ import type { Coverage, DroppedMaterial, ResearchNotice } from "@/lib/ai/researc
 import { assignmentsOf, draftedSplit, removeMaterialRefs } from "@/lib/materials";
 import { initialResearch, reduceResearch, type ResearchProgressState } from "@/lib/researchProgress";
 import type { PendingSlots } from "@/components/pensieve/PlanTree";
-import { adjustAnswer, adjustOpening, lengthLabel, lockLine, openRows } from "@/lib/draftPage";
+import { adjustAnswer, adjustOpening, draftedLine, lengthLabel, lockLine, openRows } from "@/lib/draftPage";
 import { splitWeekTime } from "@/lib/import/cover";
 import { importMessages, type ImportedFile } from "@/lib/import/messages";
 import { pushModelCalls } from "@/lib/modelCalls";
@@ -66,7 +66,7 @@ import {
 import { installLeaveGuard } from "@/lib/leaveGuard";
 import type { Material } from "@/lib/schemas/material";
 import type { SourceInput } from "@/lib/schemas/source";
-import { DEFAULT_DAYS_PER_WEEK, DEFAULT_HOURS_PER_WEEK, isAllReading, practiceLabelOf, totalHours, weeksLabel, type PlanSplit } from "@/lib/studyTime";
+import { DEFAULT_DAYS_PER_WEEK, DEFAULT_HOURS_PER_WEEK, isAllReading, practiceLabelOf, totalHours, type PlanSplit } from "@/lib/studyTime";
 import { cn } from "@/lib/utils";
 
 export interface PlanWorkspaceProps {
@@ -278,17 +278,11 @@ export function PlanWorkspace(props: PlanWorkspaceProps) {
         } else if (event.type === "node") {
           const parent = findNode(draftRoot, event.parentId);
           if (!parent) return;
-          const firstChild = !parent.children || parent.children.length === 0;
           parent.children = [...(parent.children ?? []), event.node];
           const slot = slots[event.parentId];
           if (slot) {
             if (slot.count <= 1) delete slots[event.parentId];
             else slots[event.parentId] = { ...slot, count: slot.count - 1 };
-          }
-          // Only the first branch is planned in detail at creation: the first unit, then its first child.
-          if (firstChild && onFirstBranch(draftRoot, event.parentId)) {
-            const kids = slotsFor(event.node, granularity, daysRef.current);
-            if (kids) slots[event.node.id] = kids;
           }
           publish();
         } else if (event.type === "finish") {
@@ -976,14 +970,6 @@ function Subtitle({ text, loading }: { text: string; loading: boolean }) {
   );
 }
 
-/** The root, the first top-level unit and its first child are the only parents planned in detail at creation. */
-function onFirstBranch(root: PlanNode, parentId: string): boolean {
-  if (parentId === root.id) return true;
-  const first = root.children?.[0];
-  if (!first) return false;
-  return parentId === first.id || parentId === first.children?.[0]?.id;
-}
-
 function countArrived(root: PlanNode): number {
   let n = 0;
   const visit = (node: PlanNode) => {
@@ -1048,12 +1034,7 @@ function draftedText(root: PlanNode, weeks: number, materials: Material[] = [], 
   const drafted = split && draftedSplit(split, materials);
   const time = drafted ? `I planned ${share(drafted)} for reading${isAllReading(drafted) ? "" : ` and the rest for ${practiceLabelOf(drafted)}`}; change it on the strip if it is off. ` : "";
   const lead = `${materialsText(materials)}${time}`;
-  const level = tops[0].level;
-  if (level === "day") return `${lead}Drafted ${tops.length} days, one topic each. Ask me why something sits where it does, or tell me what to change.`;
-  const first = tops[0];
-  const firstKid = first.children?.[0];
-  const deeper = firstKid && firstKid.children ? ` and ${labelOf(root, firstKid)} of it into days` : firstKid && firstKid.level === "day" ? " day by day" : firstKid ? " into weeks" : "";
-  return `${lead}Drafted ${weeksLabel(weeks)} as ${tops.length} ${level}s and planned ${labelOf(root, first)}${deeper}. Later ${level}s stay as headings until you reach them — they get planned with what you actually learned. Ask why something sits where it does, or tell me what to change.`;
+  return `${lead}${draftedLine(root, weeks)}`;
 }
 
 const NARROW_QUERY = "(max-width: 900px)";

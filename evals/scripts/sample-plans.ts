@@ -149,7 +149,7 @@ async function runOne(record: GoldenRecord, trial: number): Promise<Sample> {
   try {
     if (record.kind === "draft") {
       const input = draftRequestOf(record.input);
-      for await (const event of streamPlanDraft({ ...withMaterials(input, materials), log })) {
+      for await (const event of streamPlanDraft({ ...withMaterials(input, materials), log, planFirstBranch: true })) {
         if (event.type === "finish") tree = event.root;
         if (event.type === "split") split = event.split;
         if (event.type === "error") throw new Error(event.message);
