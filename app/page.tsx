@@ -115,7 +115,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         ) : (
           <div className="rounded-[32px] bg-secondary px-6 py-16 text-center">
             <div className="mx-auto mb-[18px] size-11 rounded-full bg-accent-100" />
-            <h3>No tracks yet</h3>
+            <h3 className="font-heading text-[19px]">No tracks yet</h3>
             <p className="text-muted-foreground">
               Tell Pensieve what you want to learn and it will draft a day-by-day plan.
             </p>

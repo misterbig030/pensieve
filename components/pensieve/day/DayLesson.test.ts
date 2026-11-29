@@ -29,8 +29,21 @@ const stepped = ["Intro.", "", "```step", "task: read:aie#3", "minutes: 20", "Fi
 
 describe("DayLesson", () => {
   it("renders a lesson without steps exactly as LessonMarkdown does", () => {
-    const markdown = "# Title\n\nSome **text**.\n\n```answers\nA.\n```";
+    const markdown = "## Section\n\nSome **text**.\n\n```answers\nA.\n```";
     expect(lesson(markdown)).toBe(clean(renderToStaticMarkup(createElement("div", { className: "space-y-4" }, createElement(LessonMarkdown, null, markdown)))));
+  });
+
+  it("leaves out the lesson's opening title, which the page heading already shows", () => {
+    const html = lesson(["", "# Estimating on the back of an envelope", "", "Yesterday you scaled.", "", "## Powers of two", "", stepped].join("\n"));
+    expect(html).not.toContain("Estimating on the back of an envelope");
+    expect(html).toContain("Yesterday you scaled.");
+    expect(html).toContain("Powers of two");
+    expect(html).toContain('aria-label="Step 1"');
+  });
+
+  it("keeps a first-level heading that does not open the lesson, and a first line that is only a hashtag", () => {
+    expect(lesson("Intro.\n\n# Later heading\n\nText.")).toContain("Later heading");
+    expect(lesson("#hashtag opens this one.")).toContain("#hashtag");
   });
 
   it("renders steps in order, linked to their tasks, ticked from the step keys", () => {

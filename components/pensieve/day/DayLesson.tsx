@@ -6,6 +6,9 @@ import { stepTicked } from "@/lib/dayTicks";
 import { hasStaleSteps, splitLesson, stepKey } from "@/lib/lessonSteps";
 import { StepCard } from "./StepCard";
 
+/** A lesson opens with its own title, which the page's heading already shows. */
+const OPENING_TITLE = /^\s*#[ \t]+[^\n]*\n?/;
+
 /**
  * A written lesson: its markdown, with step cards where the writer sent the learner off to a task. A lesson written
  * before the day's tasks changed says so, and offers a rewrite.
@@ -26,7 +29,7 @@ export function DayLesson({
   onRewrite(): void;
   rewriting: boolean;
 }) {
-  const parts = splitLesson(markdown);
+  const parts = splitLesson(markdown.replace(OPENING_TITLE, ""));
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const stale = hasStaleSteps(parts, new Set(byId.keys()));
   return (

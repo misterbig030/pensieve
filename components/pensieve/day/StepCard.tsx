@@ -20,7 +20,7 @@ export function StepCard({ n, minutes, body, task, ticked, onToggle }: { n: numb
       )}
     >
       <span className={cn("mt-[3px] text-[11px] font-bold tracking-[.05em] whitespace-nowrap uppercase", done ? "text-accent-2-600" : "text-primary")}>Step {n}</span>
-      <div className="min-w-0 flex-1 space-y-1.5 [&_p]:text-[14px] [&_p]:leading-[1.55]">
+      <div className="min-w-0 flex-1 space-y-1.5 [&_p]:text-[14px] [&_p]:leading-[1.55] [&_ul]:text-[14px] [&_ul]:leading-[1.55] [&_ol]:text-[14px] [&_ol]:leading-[1.55]">
         <LessonMarkdown>{body}</LessonMarkdown>
         {task &&
           (href ? (

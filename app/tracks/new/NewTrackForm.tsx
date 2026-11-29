@@ -152,7 +152,7 @@ export function NewTrackForm() {
   return (
     <div className="mx-auto max-w-[640px] space-y-4">
       <div className="space-y-3 pb-2">
-        <h1>What do you want to learn?</h1>
+        <h1 className="font-heading text-[30px] leading-[1.1]">What do you want to learn?</h1>
         <p className="text-muted-foreground">
           Give it a topic and any reference material — it drafts a plan you can shape before committing.
         </p>
