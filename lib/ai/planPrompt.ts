@@ -1106,7 +1106,7 @@ function leafMaterialRules(input: UnitsPromptInput, aliases: MaterialAliases): s
   }
   const size = input.materials.some((m) => m.minutes) ? "Each resource's size is in the list. " : "";
   lines.push(
-    `${size}A chapter longer than one unit's reading time spans consecutive units: list it in each with the part in the note; across those units its minutes add up to its size. A resource is read once: do not assign what another unit reads${listed ? `, and never refer to ${B} itself` : ""}.`,
+    `${size}A chapter, or a resource without units, longer than one unit's reading time spans consecutive units, one straight after another: list it in each with the part in the note; across those units its minutes add up to its size. A resource is read once: do not assign what another unit reads${listed ? `, and never refer to ${B} itself` : ""}.`,
   );
   lines.push(`A unit with nothing left to read in its reservation reads nothing: that time is for ${practiceOf(input)}. Never assign a resource a unit before it already read.`);
   if (backbone >= 0 && !listed) {
