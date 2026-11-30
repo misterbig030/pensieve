@@ -364,6 +364,14 @@ describe("a saved list too fine to plan by", () => {
     expect(out.tree.children![1].covers).toEqual([{ id: "essay", note: "whole essay", chapter: null, activity: "read" }]);
   });
 
+  it("keeps the essay's units listed when the allocation kept a part of them, though nothing kept names one", async () => {
+    const part = { ...essay, minutes: 3, toc: { ...essay.toc!, kept: [3, 4, 5] } };
+    const top = layout(makeRoot([week(1, { covers: [{ id: "essay", note: null, chapter: null, activity: "read" }] }), week(2)]));
+    mockedStreamObject.mockReturnValueOnce(fakeStream([{ ...newWeek, title: "New week 1", covers: [{ id: "M3.3" }] }, { ...newWeek, covers: [{ id: "M3.4" }, { id: "M3.5" }] }]));
+    await redraftPlan({ ...input(top), materials: [book, problems, part], lockBefore: 0 });
+    expect(promptOf(0)).toContain('M3.3 "Heading 3"');
+  });
+
   it("keeps the essay's units listed when a kept week read them by id", async () => {
     mockedStreamObject.mockReturnValueOnce(fakeStream([{ ...newWeek, covers: [{ id: "M3.3" }] }])).mockReturnValueOnce(fakeStream([{ title: "New day 1", summary: "s" }, { title: "New day 2", summary: "s" }]));
     await redraftPlan(input(twoWeeks(true)));

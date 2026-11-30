@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { detectSourceType, type SourceInput, type SourceType } from "@/lib/schemas/source";
-import { FOUND_BY, MATERIAL_KINDS, clip, hostOf, shortId, type ChapterList, type FoundBy, type Material, type MaterialKind, type MaterialPractice, type MinutesBasis } from "@/lib/schemas/material";
+import { FOUND_BY, MATERIAL_KINDS, canonicalUrl, clip, hostOf, shortId, type ChapterList, type FoundBy, type Material, type MaterialKind, type MaterialPractice, type MinutesBasis } from "@/lib/schemas/material";
 import { PRACTICE_REGISTRY, type PracticeFormatSpec } from "@/lib/practice";
 import type { Coverage, DroppedMaterial, ResearchEvent } from "./events";
 import { signMaterial, signingSecret } from "./signature";
@@ -172,22 +172,8 @@ export function learnerKind(type: SourceType, url: string): MaterialKind {
   return "docs";
 }
 
-const TRACKING_PARAMS = /^(utm_\w+|ref|ref_src|fbclid|gclid|mc_cid|mc_eid)$/i;
-
-/** One URL per page: https, no `www.`, no fragment, no tracking parameters, no trailing slash. */
-export function canonicalUrl(url: string): string | null {
-  let u: URL;
-  try {
-    u = new URL(url.trim());
-  } catch {
-    return null;
-  }
-  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-  const params = [...u.searchParams.entries()].filter(([k]) => !TRACKING_PARAMS.test(k));
-  const search = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : "";
-  const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") : "";
-  return `https://${u.hostname.toLowerCase().replace(/^www\./, "")}${path}${search}`;
-}
+// One URL per page, beside the material schema so a list's units can be placed on it (`tooFineToList`).
+export { canonicalUrl };
 
 /** Suffixes under which each label is its own registrant (a subset of the public suffix list that matters here). */
 const MULTI_LABEL_SUFFIXES = new Set([

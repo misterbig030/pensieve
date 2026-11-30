@@ -132,8 +132,11 @@ describe("a practice source's item list", () => {
 });
 
 describe("tooFineToList", () => {
-  const units = (minutes: (number | null)[]): Pick<ChapterList, "chapters"> => ({
-    chapters: minutes.map((m, i) => ({ n: null, title: `Unit ${i + 1}`, page: null, minutes: m, sections: [] })),
+  const PAGE = "https://example.com/essay";
+  /** A list read from PAGE; `at` gives a unit's own address, when it has one. */
+  const units = (minutes: (number | null)[], at?: (i: number) => string | null): Pick<ChapterList, "chapters" | "url"> => ({
+    url: PAGE,
+    chapters: minutes.map((m, i) => ({ n: null, title: `Unit ${i + 1}`, page: null, minutes: m, sections: [], url: at?.(i) ?? null })),
   });
 
   it("an essay's nine 1-minute headings and the System Design Primer's 24 sections of about 2 min are too fine", () => {
@@ -160,5 +163,18 @@ describe("tooFineToList", () => {
     expect(tooFineToList("essay", units([1, 1, null]))).toBe(false);
     expect(tooFineToList("essay", null)).toBe(false);
     expect(tooFineToList("essay", undefined)).toBe(false);
+  });
+
+  it("units at anchors on the list's own page are its headings, as the Primer's are", () => {
+    expect(tooFineToList("repo", units([2, 2, 1, 1], (i) => `${PAGE}#unit-${i + 1}`))).toBe(true);
+    expect(tooFineToList("repo", units([2, 2, 1, 1], () => "https://www.example.com/essay/#top"))).toBe(true);
+  });
+
+  it("units on pages of their own are never too fine: dropping the list would leave the plan only the page of links", () => {
+    // A hub of ten linked week notes of about 4 min each, 40 min in all.
+    expect(tooFineToList("repo", units(Array(10).fill(4), (i) => `https://example.com/notes/week${i + 1}`))).toBe(false);
+    // One linked page among the headings is enough: its link would go with the list.
+    expect(tooFineToList("essay", units([2, 2, 1, 1], (i) => (i === 2 ? "https://example.com/appendix" : null)))).toBe(false);
+    expect(tooFineToList("essay", units([2, 2, 1, 1], (i) => (i === 2 ? "https://example.com/appendix#part-2" : null)))).toBe(false);
   });
 });

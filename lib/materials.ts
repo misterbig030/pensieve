@@ -1013,13 +1013,16 @@ export function noSourceFacts(split: PlanSplit | null | undefined, materials: Pi
 
 /**
  * The materials as the planner reads them. A source that is not a book may carry a list saved before research held lists
- * to a size (`tooFineToList`): the planner reads that source whole, as research now leaves it, with its size and part as
- * saved. A plan that already reads its units by id (a heading's covers or a unit's Read table naming one) keeps the list,
- * so those references still point somewhere. A practice-only source's list is not read, so it is left alone. Nothing is
- * saved: every draft, re-draft and revision reads the materials through this, so they all see the same list.
+ * to a size (`tooFineToList`): the planner reads that source whole, as research now leaves it, with its size as saved.
+ * Two kinds of list stay, so what they hold still points somewhere: one whose part the allocation chose (`kept` names
+ * some of its units, and its minutes are theirs, so without the list the plan would read that many minutes from the
+ * start), and one whose units the plan already reads by id (a heading's covers or a unit's Read table naming one). A
+ * practice-only source's list is not read, so it is left alone. Nothing is saved: every draft, re-draft and revision
+ * reads the materials through this, so they all see the same list.
  */
 export function withoutFineLists(materials: Material[], tree: PlanNode | null): Material[] {
-  const fine = new Set(materials.filter((m) => !isPracticeOnly(m) && tooFineToList(m.kind, m.toc)).map((m) => m.id));
+  const part = (toc: ChapterList) => (keptPositions(toc)?.length ?? toc.chapters.length) < toc.chapters.length;
+  const fine = new Set(materials.filter((m) => !isPracticeOnly(m) && tooFineToList(m.kind, m.toc) && !part(m.toc!)).map((m) => m.id));
   if (fine.size === 0) return materials;
   if (tree) {
     walk(tree, (n) => {

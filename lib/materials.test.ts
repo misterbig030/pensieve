@@ -92,6 +92,24 @@ describe("withoutFineLists", () => {
     const whole = layout(makeRoot([week("w1", [{ id: "E" }, { id: "X", chapter: 1 }])]));
     expect(withoutFineLists([essay], whole)[0].toc).toBeNull();
   });
+
+  it("keeps a fine list whose part the allocation chose, even before the plan names a unit: the part is its kept units", () => {
+    // The System Design Primer as an old track saved it: 24 sections of a minute, sections 6–13 kept, 8 min.
+    const part = source("P", { kind: "repo", minutes: 8, minutesBasis: "measured", uses: "the scaling sections", toc: { ...units(Array(24).fill(1)), kept: [6, 7, 8, 9, 10, 11, 12, 13] } });
+    expect(withoutFineLists([part], null)[0]).toBe(part);
+    expect(withoutFineLists([part], layout(makeRoot([week("w1", [{ id: "P" }])])))[0]).toBe(part);
+  });
+
+  it("drops a fine list whose every unit is kept: reading them all is reading the source whole", () => {
+    const all = { ...essay, toc: { ...essay.toc!, kept: [1, 2, 3, 4, 5, 6, 7, 8, 9] } };
+    expect(withoutFineLists([all], null)[0]).toEqual({ ...all, toc: null });
+  });
+
+  it("leaves a list of short pages of their own, whose links the plan reads", () => {
+    const linked = units(Array(10).fill(4));
+    const hub = source("H", { kind: "repo", minutes: 40, toc: { ...linked, chapters: linked.chapters.map((c, i) => ({ ...c, url: `https://example.com/H/week${i + 1}` })) } });
+    expect(withoutFineLists([hub], null)[0]).toBe(hub);
+  });
 });
 
 describe("numberedToc", () => {

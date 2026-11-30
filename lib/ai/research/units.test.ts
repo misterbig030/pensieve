@@ -797,6 +797,16 @@ describe("withoutFineToc", () => {
     expect(withoutFineToc(book, "book")).toBe(book);
   });
 
+  it("keeps a hub's list of short linked pages: each unit's link would go with it, leaving the plan the hub's index", () => {
+    // The course hub's first three weeks, as notes of about 4 min each: 12 min in all.
+    const week = (n: number, heading: string) => seen(`${REPO}/tree/main/week0${n}`, readme(`week0${n}`, `<h1>${heading}</h1><p>${filler(900)}</p>`));
+    const pages = [hubPages()[0], week(1, "Intro"), week(2, "Audio"), week(3, "Week 3: Transformers")];
+    const titles = ["Week 1: Intro", "Week 2: Audio features", "Week 3: Transformers"];
+    const linked = check({ answer: answer(titles.map((t, i) => unit(t, `/a/b/tree/main/week0${i + 1}`))), pages });
+    expect(linked.toc!.chapters.map((c) => [c.minutes, c.url])).toEqual([1, 2, 3].map((n) => [4, `${REPO}/tree/main/week0${n}`]));
+    expect(withoutFineToc(linked, "repo")).toBe(linked);
+  });
+
   it("drops only the reading list: a practice list beside it, and a verdict without a list, stay as they are", () => {
     const checked = check({ answer: answer(essayUnits()), pages: [essayPage()], material: { url: ESSAY } });
     const list = { url: ESSAY, source: "page" as const, items: [] } as unknown as PracticeList;

@@ -81,16 +81,20 @@ export const MIN_LISTED_MINUTES = 30;
 export const MIN_UNIT_MINUTES = 5;
 
 /**
- * Whether a source's units are too small to plan by: it is not a book, every unit has minutes, and they add up to less
- * than `MIN_LISTED_MINUTES`, or to less than `MIN_UNIT_MINUTES` a unit. Such a source is read whole, or in parts by note,
- * not as a row a unit (an 11-minute essay's nine headings were nine 1-minute rows). A book's chapters are its own,
- * whatever their size, and a list with a unit of unknown size can't be judged, so neither is ever too fine.
+ * Whether a source's units are too small to plan by: it is not a book, every unit is a heading on the list's own page,
+ * every unit has minutes, and they add up to less than `MIN_LISTED_MINUTES`, or to less than `MIN_UNIT_MINUTES` a unit.
+ * Such a source is read whole, or in parts by note, not as a row a unit (an 11-minute essay's nine headings were nine
+ * 1-minute rows). A book's chapters are its own, whatever their size. A unit on a page of its own (a hub's linked notes,
+ * a course's lessons) is reached only by its own link, which goes with the list: read whole, the source would be its
+ * page of links. And a list with a unit of unknown size can't be judged. None of these is ever too fine.
  */
-export function tooFineToList(kind: MaterialKind, toc: Pick<ChapterList, "chapters"> | null | undefined): boolean {
+export function tooFineToList(kind: MaterialKind, toc: Pick<ChapterList, "chapters" | "url"> | null | undefined): boolean {
   if (kind === "book" || !toc || toc.chapters.length === 0) return false;
+  const page = canonicalUrl(toc.url);
   let total = 0;
   for (const c of toc.chapters) {
     if (c.minutes === null) return false;
+    if (c.url && (page === null || canonicalUrl(c.url) !== page)) return false;
     total += c.minutes;
   }
   return total < MIN_LISTED_MINUTES || total < MIN_UNIT_MINUTES * toc.chapters.length;
@@ -357,4 +361,21 @@ export function hostOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+const TRACKING_PARAMS = /^(utm_\w+|ref|ref_src|fbclid|gclid|mc_cid|mc_eid)$/i;
+
+/** One URL per page: https, no `www.`, no fragment, no tracking parameters, no trailing slash. */
+export function canonicalUrl(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const params = [...u.searchParams.entries()].filter(([k]) => !TRACKING_PARAMS.test(k));
+  const search = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : "";
+  const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") : "";
+  return `https://${u.hostname.toLowerCase().replace(/^www\./, "")}${path}${search}`;
 }

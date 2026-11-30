@@ -293,7 +293,8 @@ describe("the structure finder", () => {
         .join("")}</ul></article></body></html>`,
       hubUrl,
     );
-    const week = (n: number) => extractHtml(`<html><head><title>week${n}</title></head><body><article class="markdown-body"><h1>Week ${n} notes</h1><p>${"word ".repeat(1200)}</p></article></body></html>`, folder(n));
+    // Ten notes of about 4 min, 40 min in all: too small to list by size, but each is a page of its own, so the list stays.
+    const week = (n: number) => extractHtml(`<html><head><title>week${n}</title></head><body><article class="markdown-body"><h1>Week ${n} notes</h1><p>${"word ".repeat(900)}</p></article></body></html>`, folder(n));
     const pages: Record<string, PageInfo> = { [hubUrl]: hub, ...Object.fromEntries(weeks.map((n) => [folder(n), week(n)])) };
     // Ten weeks the hub links, and an eleventh it never mentions: that one is not fetched on the answer's word.
     const units = [...weeks, 11].map((n) => ({ title: `Week ${n} notes`, at: folder(n), kind: "read" as const, group: null, minutes: null }));
@@ -304,7 +305,7 @@ describe("the structure finder", () => {
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([hubUrl, ...weeks.map(folder)]);
     expect(result.counts.fetches).toBe(11);
     expect(result.refused).toBeNull();
-    expect(result.toc!.chapters.map((c) => c.title)).toEqual(weeks.map((n) => `Week ${n} notes`));
+    expect(result.toc!.chapters.map((c) => [c.title, c.minutes, c.url])).toEqual(weeks.map((n) => [`Week ${n} notes`, 4, folder(n)]));
     expect(result.basis).toBe("measured");
     expect(logged.at(-1)!.facts).toEqual(["answer", "units kept: 10", "measured 10 cited pages after the answer", "1 of 11 units point to no fetched page or heading"]);
   });
