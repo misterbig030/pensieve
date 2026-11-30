@@ -739,7 +739,7 @@ export function PlanWorkspace(props: PlanWorkspaceProps) {
         ? ["Why is this first?", "Add a day on the hardest part", "Make it one day shorter"]
         : topLevel === "month"
           ? ["Why is month 2 before month 3?", "Last month should be 2 weeks", "Swap months 3 and 4"]
-          : ["Why is week 2 before week 3?", "Expand week 2", "Swap weeks 3 and 4"];
+          : ["Why is week 2 before week 3?", "Expand week 1", "Swap weeks 3 and 4"];
   const streaming = drafting || expanding;
   const chatLock = chatLockHint({ drafting, draftRefused: outOfCredits?.from === "draft" });
   const researching = drafting && !!research?.running;

@@ -230,6 +230,19 @@ describe("redraftPlan", () => {
     expect(tree.children!.map((w) => w.children)).toEqual(Array(8).fill(null));
   });
 
+  it("plans the new first branch no deeper than the plan was planned: a month split into weeks gets no days", async () => {
+    const month = (n: number, children: PlanNode[] | null) => makeNode({ id: `m${n}`, level: "month", title: `Old month ${n}`, summary: "s", len: 8, children });
+    const weeksOfMonth = [1, 2, 3, 4].map((n) => makeNode({ id: `m1w${n}`, level: "week", title: `Old week ${n}`, summary: "s", len: 2 }));
+    const tree = layout(makeRoot([month(1, weeksOfMonth), month(2, null), month(3, null)]));
+    const units = (label: string, count: number) => Array.from({ length: count }, (_, i) => ({ title: `New ${label} ${i + 1}`, summary: "s" }));
+    mockedStreamObject.mockReturnValueOnce(fakeStream(units("month", 3))).mockReturnValueOnce(fakeStream(units("week", 4))).mockReturnValueOnce(fakeStream(newDays([1, 1])));
+    const out = await redraftPlan({ ...base(tree, { kind: "plan" }), weeks: 12, lockBefore: 0 });
+    expect(mockedStreamObject).toHaveBeenCalledTimes(2);
+    const first = out.tree.children![0];
+    expect(first.children!.map((w) => w.title)).toEqual(["New week 1", "New week 2", "New week 3", "New week 4"]);
+    expect(first.children!.every((w) => w.children === null)).toBe(true);
+  });
+
   it("plans no branch when the deadline leaves too little time for it", async () => {
     mockedStreamObject.mockReturnValueOnce(fakeStream(newWeeks(6)));
     const out = await redraftPlan({ ...base(plan(), { kind: "plan" }), deadline: Date.now() + 30_000 });
