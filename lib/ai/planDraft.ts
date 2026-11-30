@@ -15,6 +15,7 @@ import {
   resolvePracticeRefs,
   sizeChapterRows,
   sizeItemRuns,
+  withoutFineLists,
   type Breach,
   type MaterialAliases,
 } from "@/lib/materials";
@@ -681,7 +682,8 @@ export async function* streamPlanDraft(input: StreamPlanDraftInput): AsyncGenera
   // A plan drafted against a given split keeps it and its materials. Otherwise the allocation runs now, with the
   // materials in hand: it cuts each to the part the plan uses, and the units below are drafted from those parts.
   let split = input.split ?? null;
-  let materials = input.materials;
+  // A new plan names no units yet, so a list too fine to plan by is read whole (`withoutFineLists`).
+  let materials = withoutFineLists(input.materials, null);
   if (!split) {
     const allocated = await allocatePlan({
       topic: input.topic,
@@ -771,7 +773,9 @@ export async function* streamExpandNode(input: StreamExpandNodeInput): AsyncGene
     layout(root);
   }
   const granularity: Granularity = input.reason === "split" ? "day" : input.granularity;
-  const ctx = { ...input, granularity, outlineModel: input.outlineModel ?? appModel(DEFAULT_OUTLINE_MODEL) };
+  // A list too fine to plan by is read whole, unless the plan already reads its units by id (`withoutFineLists`).
+  const materials = withoutFineLists(input.materials, root);
+  const ctx = { ...input, materials, granularity, outlineModel: input.outlineModel ?? appModel(DEFAULT_OUTLINE_MODEL) };
   const spans = childSpans(node, input.daysPerWeek);
   const kids: PlanNode[] = [];
   // An imported track's heading (a split week, a month of the file) holds the learner's rows as reservations

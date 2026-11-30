@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CHAPTERS, MAX_PRACTICE_ITEMS, practiceCoverDraftSchema, practiceCoverSchema, practiceRefDraftSchema, practiceRefSchema, materialPracticeSchema, MAX_HEADING, MAX_SECTIONS, chapterAt, chapterListSchema, coverRefDraftSchema, coverRefSchema, materialRefDraftSchema, materialRefSchema, materialSchema, normalizeCoverRef, normalizeMaterialRef, type ChapterList } from "./material";
+import { MAX_CHAPTERS, MAX_PRACTICE_ITEMS, practiceCoverDraftSchema, practiceCoverSchema, practiceRefDraftSchema, practiceRefSchema, materialPracticeSchema, MAX_HEADING, MAX_SECTIONS, chapterAt, chapterListSchema, coverRefDraftSchema, coverRefSchema, materialRefDraftSchema, materialRefSchema, materialSchema, normalizeCoverRef, normalizeMaterialRef, tooFineToList, MIN_LISTED_MINUTES, MIN_UNIT_MINUTES, type ChapterList } from "./material";
 
 function chapter(n: number) {
   return { n, title: `Chapter ${n}`, page: n * 10, minutes: 30, sections: ["A", "B"] };
@@ -128,5 +128,37 @@ describe("a practice source's item list", () => {
     expect(practiceRefDraftSchema.parse({ format: "problem-set", id: "M4.12", task: "t", done: "d", minutes: 25 }).id).toBe("M4.12");
     expect(practiceCoverDraftSchema.parse({ format: "problem-set", id: "M4", from: 1, to: 9 })).toMatchObject({ from: 1, to: 9 });
     expect(practiceCoverDraftSchema.safeParse({ format: "problem-set", id: "M4" }).success).toBe(true);
+  });
+});
+
+describe("tooFineToList", () => {
+  const units = (minutes: (number | null)[]): Pick<ChapterList, "chapters"> => ({
+    chapters: minutes.map((m, i) => ({ n: null, title: `Unit ${i + 1}`, page: null, minutes: m, sections: [] })),
+  });
+
+  it("an essay's nine 1-minute headings and the System Design Primer's 24 sections of about 2 min are too fine", () => {
+    expect(tooFineToList("essay", units([2, 2, 1, 1, 1, 1, 1, 1, 1]))).toBe(true);
+    const primer = [1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1, 2, 3, 1, 1, 10, 5, 2, 7, 1, 6];
+    expect(primer).toHaveLength(24);
+    expect(tooFineToList("repo", units(primer))).toBe(true);
+  });
+
+  it(`a source under ${MIN_LISTED_MINUTES} min in all is too fine, whatever its units' size`, () => {
+    expect(tooFineToList("essay", units([9, 9, 9]))).toBe(true);
+    expect(tooFineToList("essay", units([10, 10, 10]))).toBe(false);
+  });
+
+  it(`units of ${MIN_UNIT_MINUTES} min on average are enough; less is too fine`, () => {
+    expect(tooFineToList("course", units([5, 5, 5, 5, 5, 5]))).toBe(false);
+    expect(tooFineToList("course", units([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 40]))).toBe(true);
+    // Hello Interview's "System Design in a Hurry": six lessons, 81 min.
+    expect(tooFineToList("course", units([10, 31, 15, 10, 8, 7]))).toBe(false);
+  });
+
+  it("a book's chapters, a list with a unit of unknown size, and no list are never too fine", () => {
+    expect(tooFineToList("book", units([1, 1, 1, 1]))).toBe(false);
+    expect(tooFineToList("essay", units([1, 1, null]))).toBe(false);
+    expect(tooFineToList("essay", null)).toBe(false);
+    expect(tooFineToList("essay", undefined)).toBe(false);
   });
 });

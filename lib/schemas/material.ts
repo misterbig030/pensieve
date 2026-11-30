@@ -73,6 +73,29 @@ export const chapterListSchema = z.object({
 });
 export type ChapterList = z.infer<typeof chapterListSchema>;
 
+/**
+ * The least a list of a source that is not a book holds before a plan reads it unit by unit: this many minutes in all,
+ * and on average this many a unit. Below either, the units are a page's headings, not parts worth a sitting each.
+ */
+export const MIN_LISTED_MINUTES = 30;
+export const MIN_UNIT_MINUTES = 5;
+
+/**
+ * Whether a source's units are too small to plan by: it is not a book, every unit has minutes, and they add up to less
+ * than `MIN_LISTED_MINUTES`, or to less than `MIN_UNIT_MINUTES` a unit. Such a source is read whole, or in parts by note,
+ * not as a row a unit (an 11-minute essay's nine headings were nine 1-minute rows). A book's chapters are its own,
+ * whatever their size, and a list with a unit of unknown size can't be judged, so neither is ever too fine.
+ */
+export function tooFineToList(kind: MaterialKind, toc: Pick<ChapterList, "chapters"> | null | undefined): boolean {
+  if (kind === "book" || !toc || toc.chapters.length === 0) return false;
+  let total = 0;
+  for (const c of toc.chapters) {
+    if (c.minutes === null) return false;
+    total += c.minutes;
+  }
+  return total < MIN_LISTED_MINUTES || total < MIN_UNIT_MINUTES * toc.chapters.length;
+}
+
 /** How materials are grouped in the list, backbone aside. */
 export const KIND_ORDER: MaterialKind[] = ["book", "course", "video", "docs", "essay", "paper", "repo", "tool", "note", "other"];
 

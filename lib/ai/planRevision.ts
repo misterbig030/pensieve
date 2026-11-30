@@ -31,6 +31,7 @@ import {
   markImported,
   resolvePracticeRefs,
   treeChecks,
+  withoutFineLists,
   type MaterialAliases,
 } from "@/lib/materials";
 import type { PracticeFormat } from "@/lib/practice";
@@ -223,9 +224,11 @@ export async function revisePlanTree(input: RevisePlanInput): Promise<RevisePlan
   const tree = layout(cloneTree(input.tree));
   const refs = assignRefs(tree);
   const model = input.outlineModel ?? appModel(DEFAULT_OUTLINE_MODEL);
-  const aliases = input.materials.length > 0 ? aliasMaterials(input.materials) : undefined;
+  // A list too fine to plan by is read whole, unless the plan already reads its units by id (`withoutFineLists`).
+  const materials = withoutFineLists(input.materials, tree);
+  const aliases = materials.length > 0 ? aliasMaterials(materials) : undefined;
   // The formats a heading's time may name, as drafting has them: the split's picks the plan's sources can be given.
-  const picked = pickedFormats(input.split, input.materials);
+  const picked = pickedFormats(input.split, materials);
   let revised: PlanNode | null = null;
   let problems: string[] = [];
   let failure: unknown;
@@ -255,7 +258,7 @@ export async function revisePlanTree(input: RevisePlanInput): Promise<RevisePlan
     }
     // Practice rows unchanged from the saved tree keep the item and reserved-source rules as facts; new or changed ones
     // breach. Only the units the revision added or reshaped are reported for lacking time.
-    const checks = treeChecks(revised, input.materials, {
+    const checks = treeChecks(revised, materials, {
       granularity: input.granularity,
       hoursPerWeek: input.hoursPerWeek,
       daysPerWeek: input.daysPerWeek,
@@ -271,7 +274,7 @@ export async function revisePlanTree(input: RevisePlanInput): Promise<RevisePlan
     };
     problems = capProblems([...moved, ...checks.problems.filter((_, i) => !fixed(i))]);
     let plain = 0;
-    walk(revised, (node) => void (plain += plainUnitText(node, input.materials, aliases)));
+    walk(revised, (node) => void (plain += plainUnitText(node, materials, aliases)));
     const words = plain > 0 ? [`ids put in words in ${plain} field${plain === 1 ? "" : "s"}`] : [];
     return [...checks.facts, ...checks.breaches.map((b, i) => `${fixed(i) ? "locked unit" : "breach"}: ${b.text}`), ...dropped, ...words];
   };
@@ -281,7 +284,7 @@ export async function revisePlanTree(input: RevisePlanInput): Promise<RevisePlan
       languageModel: typeof model.model === "string" ? undefined : model.model,
       keyOwner: model.keyOwner,
       schema: revisedTreeSchema,
-      prompt: buildRevisionPrompt({ ...input, tree, refs }),
+      prompt: buildRevisionPrompt({ ...input, materials, tree, refs }),
       effort: OUTLINE_EFFORT,
       label: `Revision · ${input.changeRequest.length > 60 ? `${input.changeRequest.slice(0, 57)}…` : input.changeRequest}`,
       check,

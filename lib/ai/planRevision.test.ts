@@ -909,3 +909,32 @@ describe("revisePlanTree reports rows it adds or changes by the drafting rules, 
     expect(twice.problems).toHaveLength(1);
   });
 });
+
+describe("a saved list too fine to plan by, in a revision", () => {
+  beforeEach(() => {
+    mockedGenerateObject.mockReset();
+  });
+  /** An 11-minute essay saved with its nine headings as units, as research saved such lists before. */
+  const essay: Material = {
+    ...AIE_MATERIALS[1],
+    id: "essay",
+    title: "The Essay",
+    minutes: 11,
+    minutesBasis: "measured",
+    toc: { source: "page", url: "https://example.com/essay", printPages: false, end: null, chapters: [2, 2, 1, 1, 1, 1, 1, 1, 1].map((minutes, i) => ({ n: null, title: `Heading ${i + 1}`, page: null, minutes, sections: [] })) },
+  };
+  const tree = (chapter: number | null) => layout(makeRoot([makeNode({ id: "d1", level: "day", title: "A", summary: "a", len: 1, materials: [{ id: "essay", tier: "must", minutes: 11, note: null, chapter, activity: "read" }] })]));
+  const revise = async (chapter: number | null) => {
+    mockedGenerateObject.mockResolvedValueOnce({ object: { units: [{ ref: "n1", title: "A", summary: "a", days: 1 }] }, usage: { inputTokens: 10, outputTokens: 5, inputTokenDetails: {}, outputTokenDetails: {}, totalTokens: 15 }, finishReason: "stop" } as unknown as Awaited<ReturnType<typeof generateObject>>);
+    await revisePlanTree({ topic: "t", materials: [essay], granularity: "day", hoursPerWeek: 6, daysPerWeek: 7, tree: tree(chapter), lockBefore: 0, changeRequest: "x" });
+    return (mockedGenerateObject.mock.calls[0][0] as { prompt: string }).prompt;
+  };
+
+  it("lists no units when the plan reads the essay whole", async () => {
+    expect(await revise(null)).not.toContain("M1.1");
+  });
+
+  it("keeps them when the plan reads one by id", async () => {
+    expect(await revise(1)).toContain('M1.1 "Heading 1"');
+  });
+});

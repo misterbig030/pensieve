@@ -11,7 +11,7 @@ import type { OutlineHeading, OutlineLink, PageOutline } from "./outline";
 import type { PageLists } from "./pageData";
 import { SEARCH_RESULTS, reportingSearch, type SearchProvider, type SourceFetcher } from "./tools";
 import { reportServiceFailure } from "../serviceEvents";
-import { checkUnits, citedUnfetched, structureAnswerSchema, type SeenPage, type StructureAnswer, type StructureRole, type UnitsVerdict } from "./units";
+import { checkUnits, citedUnfetched, structureAnswerSchema, withoutFineToc, type SeenPage, type StructureAnswer, type StructureRole, type UnitsVerdict } from "./units";
 import { mainTitle } from "./verify";
 
 /**
@@ -631,7 +631,8 @@ export function createStructureFinder(options: StructureFinderOptions): Structur
           clock.pause();
         }
       }
-      const verdict = checkUnits({ material, role, answer, pages: [...seen, ...itemPages], lists });
+      // What the pages bear out, less a list too fine to plan by (`withoutFineToc`).
+      const verdict = withoutFineToc(checkUnits({ material, role, answer, pages: [...seen, ...itemPages], lists }), material.kind);
       const units = verdict.toc?.chapters.length ?? 0;
       const measured = cited.length > 0 ? [`measured ${cited.length} cited pages after the answer`] : [];
       flush([verdict.refused ?? `units kept: ${units}`, ...measured, ...verdict.facts]);

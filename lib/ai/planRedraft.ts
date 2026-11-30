@@ -15,7 +15,7 @@ import {
   type PlanLevel,
   type PlanNode,
 } from "@/lib/planTree";
-import { importedRowsOf } from "@/lib/materials";
+import { importedRowsOf, withoutFineLists } from "@/lib/materials";
 import type { Material } from "@/lib/schemas/material";
 import { capProblems } from "@/lib/schemas/plan";
 import type { PlanSplit } from "@/lib/studyTime";
@@ -150,9 +150,11 @@ export async function redraftPlan(input: RedraftInput): Promise<RedraftResult> {
       if (n.status === "completed" || isLocked(n, input.lockBefore)) throw new LockedNodeError(describe(root, n));
     });
     if (input.lockBefore > 0 && parent.start <= input.lockBefore) throw new LockedNodeError(describe(root, parent));
-    // The old children go first, so the prompt and the checks do not count what they held as taken.
+    // The old children go first, so the prompt and the checks do not count what they held as taken, nor the units they
+    // read by id as keeping a list too fine to plan by (`withoutFineLists`).
     parent.children = null;
     layout(root);
+    ctx.materials = withoutFineLists(input.materials, root);
     const children = await draftWhole({ ctx, level, spans: childSpans(parent, input.daysPerWeek), tree: root, parentId: parent.id, log: input.log });
     parent.children = children.nodes;
     setProblems(parent, children.problems);
@@ -174,6 +176,8 @@ export async function redraftPlan(input: RedraftInput): Promise<RedraftResult> {
   if (spans.length === 0) throw new NothingToRedraftError("The plan is no longer than the units already done or started, so there is nothing left to re-draft. Make the plan longer to plan more.");
   root.children = keep;
   layout(root);
+  // Only the kept units' references keep a list too fine to plan by (`withoutFineLists`).
+  ctx.materials = withoutFineLists(input.materials, root);
   // Many week leaves left are too much writing for one call within the re-draft's time: they are drafted in blocks after
   // the kept weeks, as a new draft's are.
   const blocks = level === "week" && unitsAreLeaves(level, input.granularity) ? weekLeafBlocks(spans.length) : [];

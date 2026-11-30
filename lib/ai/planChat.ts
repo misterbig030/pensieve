@@ -1,6 +1,7 @@
 import { streamText, tool, stepCountIs, type LanguageModelUsage, type ModelMessage, type ProviderMetadata } from "ai";
 import { z } from "zod";
 import type { PlanChatEvent, PlanChatRequest } from "@/lib/planChat";
+import { withoutFineLists } from "@/lib/materials";
 import { diffChangedNodes, type ChangedNodes } from "@/lib/planSummary";
 import { childLevel, cloneTree, labelOf, layout, parentOf, walk, weeksOf, type PlanNode } from "@/lib/planTree";
 import { buildGenerationLogRow, emitGenerationLog, type GenerationLogContext } from "./logged";
@@ -195,7 +196,8 @@ export async function* runPlanChat(req: PlanChatInput, options: RunPlanChatOptio
     mode: req.mode,
     topic: req.topic,
     instructions: req.instructions,
-    materials: req.materials,
+    // The materials as its tools will read them (`withoutFineLists`), so the chat names no unit they do not list.
+    materials: withoutFineLists(req.materials, tree),
     granularity: req.granularity,
     hoursPerWeek: req.hoursPerWeek,
     daysPerWeek: req.daysPerWeek,

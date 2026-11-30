@@ -329,3 +329,44 @@ describe("redraftPlan with week leaves", () => {
     expect(out.tree.children!.map((w) => w.title)).toEqual(["Old week 1", "Old week 2", "Old week 3", "Old week 4", "New week 5", "New week 6", "New week 7", "New week 8"]);
   });
 });
+
+describe("a saved list too fine to plan by", () => {
+  beforeEach(() => {
+    mockedStreamObject.mockReset();
+  });
+
+  /** An 11-minute essay saved with its nine headings as units, as research saved such lists before. */
+  const essay = material("essay", {
+    kind: "essay",
+    title: "The Essay",
+    minutes: 11,
+    minutesBasis: "measured",
+    toc: { source: "page", url: "https://example.com/essay", printPages: false, end: null, chapters: [2, 2, 1, 1, 1, 1, 1, 1, 1].map((minutes, i) => ({ n: null, title: `Heading ${i + 1}`, page: null, minutes, sections: [] })) },
+  });
+  const byUnit = (chapters: number[]) => chapters.map((chapter) => ({ id: "essay", note: null, chapter, activity: "read" as const }));
+  const essayDay = (id: string, chapter: number) => makeNode({ id, level: "day", title: `Day ${id}`, summary: "s", len: 1, status: "completed", materials: [{ id: "essay", tier: "must", minutes: 1, note: null, chapter, activity: "read" }] });
+  /** Week 1 done (reading the book, or the essay's first units by id), week 2 open and reserving the essay's units. */
+  const twoWeeks = (doneReadsEssay: boolean) =>
+    layout(
+      makeRoot([
+        week(1, { status: "completed", ...(doneReadsEssay ? { covers: byUnit([1, 2]), children: [essayDay("d1", 1), essayDay("d2", 2)] } : { children: [day("d1", 1), day("d2", 1)] }) }),
+        week(2, { covers: byUnit([3, 4, 5, 6, 7, 8, 9]) }),
+      ]),
+    );
+  const input = (tree: PlanNode): RedraftInput => ({ ...base(tree, { kind: "plan" }), materials: [book, problems, essay], weeks: 2, lockBefore: 2 });
+  const newWeek: UnitDraft = { title: "New week 2", summary: "s", covers: [{ id: "M3", note: "whole essay" }], time: { reading: 11, practice: [{ format: "problem-set", minutes: 90 }] } };
+  const promptOf = (call: number) => (mockedStreamObject.mock.calls[call][0] as { prompt: string }).prompt;
+
+  it("re-drafting the plan reads the essay whole once only the re-drafted weeks named its units", async () => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream([newWeek])).mockReturnValueOnce(fakeStream([{ title: "New day 1", summary: "s" }, { title: "New day 2", summary: "s" }]));
+    const out = await redraftPlan(input(twoWeeks(false)));
+    expect(promptOf(0)).not.toContain("M3.1");
+    expect(out.tree.children![1].covers).toEqual([{ id: "essay", note: "whole essay", chapter: null, activity: "read" }]);
+  });
+
+  it("keeps the essay's units listed when a kept week read them by id", async () => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream([{ ...newWeek, covers: [{ id: "M3.3" }] }])).mockReturnValueOnce(fakeStream([{ title: "New day 1", summary: "s" }, { title: "New day 2", summary: "s" }]));
+    await redraftPlan(input(twoWeeks(true)));
+    expect(promptOf(0)).toContain('M3.3 "Heading 3"');
+  });
+});
