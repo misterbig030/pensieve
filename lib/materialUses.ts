@@ -127,12 +127,25 @@ function partOf(uses: Use[], material: Material): string {
 }
 
 /**
- * "1–2, 5": chapters by their place in the book's list (1-based), as runs. Runs are found over places, and each end is
- * printed by the book's own number, or by its place in a list without numbers (an essay's or a repo's headings).
+ * "1–2, 5": chapters by their place in the book's list (1-based), as runs. A list without numbers (an essay's or a
+ * repo's headings) is counted by place. A book is printed by its own numbers, and a run joins only neighbours whose
+ * numbers follow on, so it breaks where the numbers start again; a heading without a number there (a preface, an
+ * appendix) is named by its title and joins no run: "Preface, 1–3, Appendix A".
  */
 export function chapterRuns(material: Pick<Material, "toc">, places: number[]): string {
-  const number = (c: number) => material.toc?.chapters[c - 1]?.n ?? c;
-  return runs(places.map((c) => [c, c] as [number, number]), number).join(", ");
+  const list = material.toc?.chapters ?? [];
+  const numbered = list.some((c) => c.n !== null);
+  const number = (c: number) => (numbered ? (list[c - 1]?.n ?? null) : c);
+  const label = (c: number) => String(number(c) ?? list[c - 1]?.title ?? c);
+  const out: [number, number][] = [];
+  for (const c of [...new Set(places)].sort((a, b) => a - b)) {
+    const last = out.at(-1);
+    const before = last ? number(last[1]) : null;
+    const at = number(c);
+    if (last && c === last[1] + 1 && before !== null && at === before + 1) last[1] = c;
+    else out.push([c, c]);
+  }
+  return out.map(([from, to]) => (from === to ? label(from) : `${label(from)}–${label(to)}`)).join(", ");
 }
 
 function mergeRuns(list: [number, number][]): [number, number][] {
@@ -146,6 +159,6 @@ function mergeRuns(list: [number, number][]): [number, number][] {
   return out;
 }
 
-function runs(list: [number, number][], number: (n: number) => number = (n) => n): string[] {
-  return mergeRuns(list).map(([from, to]) => (from === to ? String(number(from)) : `${number(from)}–${number(to)}`));
+function runs(list: [number, number][]): string[] {
+  return mergeRuns(list).map(([from, to]) => (from === to ? String(from) : `${from}–${to}`));
 }

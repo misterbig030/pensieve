@@ -156,6 +156,47 @@ describe("a day's Read rows, one per source", () => {
   });
 });
 
+describe("a grouped Read row keeps what each part says and where it is", () => {
+  const aie = AIE_MATERIALS.find((m) => m.id === "aie")!;
+  const chapter = (n: number | null, title: string) => ({ n, title, page: null, minutes: 10, sections: [] });
+  /** The essay with each heading at its own anchor, as research gives a page's headings. */
+  const LINKED: Material = { ...SECTIONED_ESSAY, id: "linked", toc: { ...SECTIONED_ESSAY.toc!, chapters: SECTIONED_ESSAY.toc!.chapters.map((c, i) => ({ ...c, url: `https://example.com/senior#s${i + 1}` })) } };
+  /** A book whose list holds headings without numbers around its numbered chapters. */
+  const MIXED: Material = { ...aie, id: "mixed", toc: { ...aie.toc!, chapters: [chapter(null, "Preface"), chapter(1, "Foundations"), chapter(2, "Storage"), chapter(null, "Appendix A"), chapter(null, "Appendix B")] } };
+  const byId = new Map([...AIE_MATERIALS, SECTIONED_ESSAY, LINKED, MIXED].map((m) => [m.id, m]));
+  const must = (id: string, chapter: number, note: string | null = null) => ({ id, tier: "must" as const, minutes: 10, note, chapter });
+  const lines = (refs: Parameters<typeof readRowsFor>[0]) => groupReadRows(readRowsFor(refs, byId)).map(groupLine);
+
+  it("links each part to its own page, and the source's title to the source", () => {
+    const html = renderToStaticMarkup(createElement(ReadRows, { rows: readRowsFor([1, 2, 3].map((n) => must("linked", n)), byId) }));
+    expect(html).toMatch(/href="https:\/\/example\.com\/senior"[^>]*>Senior Software Engineer Interviews in 2026</);
+    for (const n of [1, 2, 3]) expect(html).toContain(`href="https://example.com/senior#s${n}"`);
+    expect(html).toMatch(/>Ch\. 1–3 · <a [^>]*>Why senior loops differ<\/a>; <a [^>]*>Coding rounds<\/a>; /);
+  });
+
+  it("links no part inside a link", () => {
+    const html = renderToStaticMarkup(createElement(ReadRows, { rows: readRowsFor([1, 2].map((n) => must("linked", n)), byId), link: false }));
+    expect(html).not.toContain("<a ");
+  });
+
+  it("keeps a chapter whose note names part of it on a row of its own, so the note shows", () => {
+    const groups = groupReadRows(readRowsFor([must("aie", 1), must("aie", 2, "Post-Training; Sampling"), must("aie", 3)], byId));
+    expect(groups.map((g) => g.rows.map((r) => r.chapter!.n))).toEqual([[1, 3], [2]]);
+    expect(groupLine(groups[1])).toBe("Ch. 2 Understanding Foundation Models · Post-Training; Sampling");
+  });
+
+  it("groups a chapter whose note only shortens its title, and leaves that note out", () => {
+    // The drafter shortens a heading: "Index of topics" for "Index of system design topics".
+    expect(lines([must("senior", 1, "Senior loops"), must("senior", 2, "coding rounds")])).toEqual(["Ch. 1–2 · Why senior loops differ; Coding rounds"]);
+    expect(lines([must("senior", 1, "Senior loops")])).toEqual(["Why senior loops differ"]);
+  });
+
+  it("numbers a run by the book's numbered chapters only, and names the rest by their titles", () => {
+    expect(lines([1, 2, 3].map((n) => must("mixed", n)))).toEqual(["Ch. 1–2 · Preface; Foundations; Storage"]);
+    expect(lines([4, 5].map((n) => must("mixed", n)))).toEqual(["Appendix A; Appendix B"]);
+  });
+});
+
 describe("rowBrief", () => {
   it("names the chapter by number and the sections after it; a whole resource by its title", () => {
     const byId = new Map(AIE_MATERIALS.map((m) => [m.id, m]));

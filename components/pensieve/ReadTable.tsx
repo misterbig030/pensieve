@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { budgetCeiling } from "@/lib/materials";
 import { chapterRuns } from "@/lib/materialUses";
 import { PRACTICE_REGISTRY, type PracticeFormat } from "@/lib/practice";
@@ -127,7 +128,10 @@ export function rowBrief(row: Pick<ReadRow, "material" | "chapter" | "activity" 
   return { head, detail: row.note };
 }
 
-/** A day pane's Read row: a source's chapters of one tier and activity together, or a row that names no chapter alone. */
+/**
+ * A day pane's Read row: a source's chapters of one tier and activity together, or a row alone: one that names no
+ * chapter, or whose note names part of its chapter.
+ */
 export interface ReadGroup {
   material: Material;
   tier: MaterialTier;
@@ -140,16 +144,29 @@ export interface ReadGroup {
   key: string;
 }
 
+const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * True when a row's note says more than its chapter's title: the sections or part of the chapter it reads. A note
+ * whose every word is in the title only restates it, as the drafter shortens a heading ("Index of topics" for
+ * "Index of system design topics"). Any note says more on a row without a chapter.
+ */
+function noteAdds(row: Pick<ReadRow, "note" | "chapter">): boolean {
+  const title = new Set(words(row.chapter?.title ?? ""));
+  return words(row.note ?? "").some((w) => !title.has(w));
+}
+
 /**
  * A unit's Read rows with each source's chapters of one tier and activity made one row, where the first of them stands.
  * A plan reads a source with a chapter list chapter by chapter, so an essay research split into its page headings
- * would otherwise take one row per heading. A row that names no chapter stays alone: its note is the part it reads.
+ * would otherwise take one row per heading. A row whose note says what part it reads stays alone, so the note shows:
+ * one that names no chapter, or a chapter read only in part ("Post-Training; Sampling").
  */
 export function groupReadRows(rows: ReadRow[]): ReadGroup[] {
   const groups: ReadGroup[] = [];
   const byPart = new Map<string, ReadGroup>();
   for (const row of rows) {
-    const part = row.chapter ? `${row.material.id}|${row.tier}|${row.activity}` : null;
+    const part = row.chapter && !noteAdds(row) ? `${row.material.id}|${row.tier}|${row.activity}` : null;
     const group = part ? byPart.get(part) : undefined;
     if (group) {
       group.rows.push(row);
@@ -173,23 +190,56 @@ function placeOf(row: Pick<ReadRow, "material" | "chapter">): number | null {
   return i >= 0 ? i + 1 : null;
 }
 
-/** One row's part: its chapter (or review of it) and its note, the note left out when it only repeats the chapter's title. */
+/** One row's part: its chapter (or review of it) and its note, the note left out when it only restates the chapter's title. */
 function rowPart(row: ReadRow): string | null {
-  const repeats = row.note !== null && row.chapter !== null && row.note.trim().toLowerCase() === row.chapter.title.trim().toLowerCase();
-  return [partLabel(row), repeats ? null : row.note].filter(Boolean).join(" · ") || null;
+  return [partLabel(row), noteAdds(row) ? row.note : null].filter(Boolean).join(" · ") || null;
+}
+
+/**
+ * A group of several rows as its run and its parts: the run by the book's own numbers, or by place in a list without
+ * them, as the materials column prints it; a heading without a number in a numbered book is left to its title. Each
+ * part is its chapter's title and own page, when it has one.
+ */
+function groupPieces(group: ReadGroup): { run: string | null; parts: { title: string; href: string | null }[] } {
+  const numbered = group.material.toc?.chapters.some((c) => c.n !== null) ?? false;
+  const places = group.rows.flatMap((r) => (numbered && r.chapter?.n === null ? [] : (placeOf(r) ?? [])));
+  const run = places.length > 0 ? `${group.activity === "review" ? "Review of ch." : "Ch."} ${chapterRuns(group.material, places)}` : null;
+  const parts = group.rows.flatMap((r) => (r.chapter ? [{ title: r.chapter.title, href: r.chapter.url ?? null }] : []));
+  return { run, parts };
 }
 
 /**
  * A grouped row's part, for the line under its title. One row reads as before ("Ch. 2 Understanding Foundation Models ·
- * Post-Training"); several read as their run, by the book's own numbers or by place in a list without them, as the
- * materials column prints it, then each part's title: "Ch. 1–9 · Why senior loops differ; Coding rounds; …".
+ * Post-Training"); several read as their run, then each part's title: "Ch. 1–9 · Why senior loops differ; Coding rounds; …".
  */
 export function groupLine(group: ReadGroup): string | null {
   if (group.rows.length === 1) return rowPart(group.rows[0]);
-  const places = group.rows.flatMap((r) => placeOf(r) ?? []);
-  const run = places.length > 0 ? `${group.activity === "review" ? "Review of ch." : "Ch."} ${chapterRuns(group.material, places)}` : null;
-  const titles = [...new Set(group.rows.map((r) => r.chapter?.title ?? ""))].filter(Boolean).join("; ");
-  return [run, titles].filter(Boolean).join(" · ") || null;
+  const { run, parts } = groupPieces(group);
+  return [run, parts.map((p) => p.title).join("; ")].filter(Boolean).join(" · ") || null;
+}
+
+/** `groupLine` on the page: each part of a group links to its own page, so a source read in parts keeps every link. */
+function GroupLine({ group, link }: { group: ReadGroup; link: boolean }) {
+  if (group.rows.length === 1) return <>{rowPart(group.rows[0])}</>;
+  const { run, parts } = groupPieces(group);
+  return (
+    <>
+      {run}
+      {run && parts.length > 0 && " · "}
+      {parts.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && "; "}
+          {p.href && link ? (
+            <a href={p.href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="hover:text-accent-700 hover:underline">
+              {p.title}
+            </a>
+          ) : (
+            p.title
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 /** Where a Read row links: the chapter's own page when it has one, else the material's page. */
@@ -349,11 +399,11 @@ export function ReadRows({ rows, link = true }: { rows: ReadRow[]; link?: boolea
             <TierPill tier={g.tier} />
             <span className="flex min-w-0 flex-col">
               <span className="truncate">
-                <ItemLink material={g.material} href={rowHref(g.rows[0])} className="font-semibold" link={link} />
+                <ItemLink material={g.material} href={g.rows.length === 1 ? rowHref(g.rows[0]) : g.material.url} className="font-semibold" link={link} />
               </span>
               {line && (
                 <span className="truncate text-[11.5px] text-muted-foreground" title={g.activity === "review" ? `${REVIEW_HINT}\n${parts}` : parts}>
-                  {line}
+                  <GroupLine group={g} link={link} />
                 </span>
               )}
             </span>

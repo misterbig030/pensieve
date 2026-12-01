@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AIE_MATERIALS } from "@/lib/__fixtures__/aiEngineeringPlan";
 import { findNode, makeNode, makeRoot, type PlanNode } from "@/lib/planTree";
 import type { CoverRef, Material, MaterialRef, PracticeRef } from "@/lib/schemas/material";
-import { materialPlacement, placeLabel } from "./materialUses";
+import { chapterRuns, materialPlacement, placeLabel } from "./materialUses";
 
 const base = AIE_MATERIALS[0];
 const mat = (id: string): Material => ({ ...base, id, title: `Title ${id}`, backbone: false });
@@ -132,5 +132,25 @@ describe("materialPlacement", () => {
   it("lists materials the plan does not use as unused", () => {
     const root = weekPlan();
     expect(materialPlacement(root, materials, node(root, "w1")).unused.map((m) => m.id)).toEqual(["E"]);
+  });
+});
+
+describe("chapterRuns", () => {
+  const list = (...chapters: [number | null, string][]) => ({ toc: { chapters: chapters.map(([n, title]) => ({ n, title, page: null, minutes: null, sections: [] })) } }) as unknown as Pick<Material, "toc">;
+  const book = list([null, "Preface"], [1, "Foundations"], [2, "Storage"], [3, "Retrieval"], [null, "Appendix A"], [null, "Appendix B"]);
+
+  it("names a heading without a number in a numbered book by its title, never as part of a run", () => {
+    expect(chapterRuns(book, [1, 2])).toBe("Preface, 1");
+    expect(chapterRuns(book, [2, 3, 4])).toBe("1–3");
+    expect(chapterRuns(book, [4, 5, 6])).toBe("3, Appendix A, Appendix B");
+  });
+
+  it("breaks a run where the book starts its numbers again", () => {
+    expect(chapterRuns(list([1, "A"], [2, "B"], [1, "C"], [2, "D"]), [1, 2, 3, 4])).toBe("1–2, 1–2");
+  });
+
+  it("counts a list without numbers by place, and a place past the list by itself", () => {
+    expect(chapterRuns(list([null, "Intro"], [null, "Setup"], [null, "Usage"]), [3, 1, 2, 2])).toBe("1–3");
+    expect(chapterRuns(book, [9])).toBe("9");
   });
 });
