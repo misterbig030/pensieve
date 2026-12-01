@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { chapterListSchema, type MaterialPractice, type PracticeList } from "@/lib/schemas/material";
 import { extractHtml } from "./extract";
-import { checkUnits, citedUnfetched, type SeenPage, type StructureAnswer, type StructureRole } from "./units";
+import { checkUnits, citedUnfetched, withoutFineToc, type SeenPage, type StructureAnswer, type StructureRole, type UnitsVerdict } from "./units";
 
 function fixture(name: string): string {
   return gunzipSync(readFileSync(join(__dirname, "__fixtures__", "pages", `${name}.html.gz`))).toString("utf8");
@@ -760,5 +760,58 @@ describe("citedUnfetched", () => {
     expect(citedUnfetched(answer(units), "both", REPO, [hub])).toEqual([`${REPO}/tree/main/week01`, `${REPO}/tree/main/week02`, `${REPO}/tree/main/week04`]);
     expect(citedUnfetched(answer(units), "read", REPO, hubPages())).toEqual([]);
     expect(citedUnfetched(answer(units, { whole: true }), "read", REPO, [hub])).toEqual([]);
+  });
+});
+
+describe("withoutFineToc", () => {
+  /** An essay of nine headings, two of two minutes and seven of one: 11 minutes in all. */
+  const ESSAY = "https://example.com/blog/senior-interviews";
+  const ESSAY_HEADINGS: [number, string, number][] = [
+    [2, "Why senior loops differ", 400],
+    [2, "Coding rounds", 400],
+    ...["System design", "Behavioral", "Project deep dive", "Leadership", "Questions to ask", "Negotiation", "Closing"].map((t): [number, string, number] => [2, t, 250]),
+  ];
+  const essayPage = () => outlined(ESSAY, "Senior interviews", 2600, ESSAY_HEADINGS);
+  const essayUnits = () => ESSAY_HEADINGS.map(([, t]) => unit(t, `${ESSAY}#${slug(t)}`));
+
+  it("the System Design Primer's 29 sections, about 2 min each, make no list and keep their measured 59 min", () => {
+    const checked = check({ answer: answer(primerUnits()), pages: [primerPage], material: { url: PRIMER } });
+    expect(checked.toc!.chapters).toHaveLength(29);
+    const v = withoutFineToc(checked, "repo");
+    expect(v).toMatchObject({ toc: null, minutes: 59, basis: "measured", list: null, refused: null });
+    expect(v.facts).toEqual([...checked.facts, "reading units too small to list: 29 units, 59 min in all; the source is read whole"]);
+  });
+
+  it("an 11-minute essay with nine headings is read whole, at its measured size", () => {
+    const checked = check({ answer: answer(essayUnits()), pages: [essayPage()], material: { url: ESSAY } });
+    expect(checked.toc!.chapters.map((c) => c.minutes)).toEqual([2, 2, 1, 1, 1, 1, 1, 1, 1]);
+    expect(withoutFineToc(checked, "essay")).toMatchObject({ toc: null, minutes: 11, basis: "measured", refused: null });
+  });
+
+  it("keeps a list of units long enough to read one at a time, and a book's chapters", () => {
+    const long = seen(REPO, readme("a/b", h2s(["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"], 1200)));
+    const checked = check({ answer: answer(["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"].map((t) => unit(t, `${REPO}#${slug(t)}`))), pages: [long] });
+    expect(checked.toc!.chapters.map((c) => c.minutes)).toEqual([5, 5, 5, 5, 5, 5]);
+    expect(withoutFineToc(checked, "repo")).toBe(checked);
+    const book: UnitsVerdict = { ...checked, toc: { ...checked.toc!, chapters: checked.toc!.chapters.map((c) => ({ ...c, minutes: 1 })) } };
+    expect(withoutFineToc(book, "book")).toBe(book);
+  });
+
+  it("keeps a hub's list of short linked pages: each unit's link would go with it, leaving the plan the hub's index", () => {
+    // The course hub's first three weeks, as notes of about 4 min each: 12 min in all.
+    const week = (n: number, heading: string) => seen(`${REPO}/tree/main/week0${n}`, readme(`week0${n}`, `<h1>${heading}</h1><p>${filler(900)}</p>`));
+    const pages = [hubPages()[0], week(1, "Intro"), week(2, "Audio"), week(3, "Week 3: Transformers")];
+    const titles = ["Week 1: Intro", "Week 2: Audio features", "Week 3: Transformers"];
+    const linked = check({ answer: answer(titles.map((t, i) => unit(t, `/a/b/tree/main/week0${i + 1}`))), pages });
+    expect(linked.toc!.chapters.map((c) => [c.minutes, c.url])).toEqual([1, 2, 3].map((n) => [4, `${REPO}/tree/main/week0${n}`]));
+    expect(withoutFineToc(linked, "repo")).toBe(linked);
+  });
+
+  it("drops only the reading list: a practice list beside it, and a verdict without a list, stay as they are", () => {
+    const checked = check({ answer: answer(essayUnits()), pages: [essayPage()], material: { url: ESSAY } });
+    const list = { url: ESSAY, source: "page" as const, items: [] } as unknown as PracticeList;
+    expect(withoutFineToc({ ...checked, list }, "essay").list).toBe(list);
+    const refused = check({ answer: answer([unit("Alpha", `${REPO}#alpha`)]), pages: [sectionsPage] });
+    expect(withoutFineToc(refused, "repo")).toBe(refused);
   });
 });

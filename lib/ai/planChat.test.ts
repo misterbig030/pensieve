@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanChatEvent } from "@/lib/planChat";
+import type { Material } from "@/lib/schemas/material";
 
 // The model's turn is scripted: streamText calls the tools it is told to and streams their results as the SDK does.
 vi.mock("ai", async (importOriginal) => ({ ...(await importOriginal<typeof import("ai")>()), streamText: vi.fn() }));
@@ -286,5 +287,27 @@ describe("one plan change a turn", () => {
     const events = await run(request(tree));
     expect(revisedIn(events)).toHaveLength(1);
     expect(mockedRevise).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a saved list too fine to plan by, in the chat", () => {
+  /** An 11-minute essay saved with its nine headings as units, as research saved such lists before. */
+  const essay: Material = {
+    id: "essay", origin: "research", type: "link", kind: "essay", url: "https://example.com/essay", title: "The Essay", author: null, year: null, why: null, backbone: false, verifiedAt: null, fetchedTitle: null, recommendedBy: [], sig: null,
+    minutes: 11,
+    minutesBasis: "measured",
+    toc: { source: "page", url: "https://example.com/essay", printPages: false, end: null, chapters: [2, 2, 1, 1, 1, 1, 1, 1, 1].map((minutes, i) => ({ n: null, title: `Heading ${i + 1}`, page: null, minutes, sections: [] })) },
+  };
+  const systemOf = async (tree: PlanNode) => {
+    script([], "Fine.");
+    await run(request(tree, { materials: [essay] }));
+    return (mockedStream.mock.calls[0][0] as { system: string }).system;
+  };
+
+  it("shows the chat the essay as one source when the plan reads it whole, and its units when the plan reads them by id", async () => {
+    const reads = (chapter: number | null) => layout(makeRoot([makeNode({ id: "d1", level: "day", title: "A", summary: "a", len: 1, materials: [{ id: "essay", tier: "must", minutes: 11, note: null, chapter, activity: "read" }] })]));
+    expect(await systemOf(reads(null))).not.toContain("M1.1");
+    mockedStream.mockReset();
+    expect(await systemOf(reads(1))).toContain('M1.1 "Heading 1"');
   });
 });

@@ -35,6 +35,7 @@ import {
   chapterAt,
   type ChapterList,
   type MaterialKind,
+  tooFineToList,
 } from "@/lib/schemas/material";
 import type { UnitTime } from "@/lib/schemas/plan";
 import type { SourceInput } from "@/lib/schemas/source";
@@ -1008,6 +1009,27 @@ export function noSourceFacts(split: PlanSplit | null | undefined, materials: Pi
   return pickSources(split, materials)
     .filter((p) => !p.assignable)
     .map((p) => `no source for ${PRACTICE_REGISTRY[p.pick.format].label}: its time goes to reading`);
+}
+
+/**
+ * The materials as the planner reads them. A source that is not a book may carry a list saved before research held lists
+ * to a size (`tooFineToList`): the planner reads that source whole, as research now leaves it, with its size as saved.
+ * Two kinds of list stay, so what they hold still points somewhere: one whose part the allocation chose (`kept` names
+ * some of its units, and its minutes are theirs, so without the list the plan would read that many minutes from the
+ * start), and one whose units the plan already reads by id (a heading's covers or a unit's Read table naming one). A
+ * practice-only source's list is not read, so it is left alone. Nothing is saved: every draft, re-draft and revision
+ * reads the materials through this, so they all see the same list.
+ */
+export function withoutFineLists(materials: Material[], tree: PlanNode | null): Material[] {
+  const part = (toc: ChapterList) => (keptPositions(toc)?.length ?? toc.chapters.length) < toc.chapters.length;
+  const fine = new Set(materials.filter((m) => !isPracticeOnly(m) && tooFineToList(m.kind, m.toc) && !part(m.toc!)).map((m) => m.id));
+  if (fine.size === 0) return materials;
+  if (tree) {
+    walk(tree, (n) => {
+      for (const r of [...(n.covers ?? []), ...(n.materials ?? [])]) if (r.chapter) fine.delete(r.id);
+    });
+  }
+  return materials.map((m) => (fine.has(m.id) ? { ...m, toc: null } : m));
 }
 
 /** Chapter numbers a note names: "Ch. 4 §2" → [4], "ch. 5–6" → [5, 6], "chapters 3, 7 and 9" → [3, 7, 9]. */

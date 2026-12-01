@@ -303,7 +303,7 @@ describe("chapters in prompts", () => {
     expect(heading).toContain("The backbone's units run in order through the plan.");
     expect(heading).toContain('M1.1 ch. 1 "Alpha"');
     const leaf = buildUnitsPrompt({ topic: "X", materials: withToc, granularity: "week", level: "week", spans: [7, 7], weeks: 2, daysPerWeek: 7, unitsAreLeaves: true });
-    expect(leaf).toContain("A chapter longer than one unit's reading time spans consecutive units");
+    expect(leaf).toContain("A chapter, or a resource without units, longer than one unit's reading time spans consecutive units, one straight after another");
     expect(leaf).toContain("never refer to M1 itself");
     const leafNoList = buildUnitsPrompt({ topic: "X", materials: MATERIALS, granularity: "week", level: "week", spans: [7, 7], weeks: 2, daysPerWeek: 7, unitsAreLeaves: true });
     expect(leafNoList).toContain("M1 is the backbone textbook, but its chapters are not listed: it runs in order across the units");
@@ -479,7 +479,7 @@ describe("chapters as resources in prompts", () => {
   it("leaf rules state spanning, single reading, and that a unit with nothing left reads nothing", () => {
     const prompt = buildUnitsPrompt({ topic: "t", materials: AIE_MATERIALS, granularity: "week", hoursPerWeek: 6, split: { readingShare: 40, practice: "projects", reason: "r" }, level: "week", spans: [7, 7], weeks: 2, daysPerWeek: 7, unitsAreLeaves: true });
     expect(prompt).toContain('Materials: for each unit, list its Read table in "materials" as { id, tier, minutes, note }.');
-    expect(prompt).toContain("Each resource's size is in the list. A chapter longer than one unit's reading time spans consecutive units: list it in each with the part in the note; across those units its minutes add up to its size. A resource is read once: do not assign what another unit reads, and never refer to M1 itself.");
+    expect(prompt).toContain("Each resource's size is in the list. A chapter, or a resource without units, longer than one unit's reading time spans consecutive units, one straight after another: list it in each with the part in the note; across those units its minutes add up to its size. A resource is read once: do not assign what another unit reads, and never refer to M1 itself.");
     expect(prompt).toContain("A unit with nothing left to read in its reservation reads nothing: that time is for projects. Never assign a resource a unit before it already read.");
     expect(prompt).not.toMatch(/review|activity/i);
   });

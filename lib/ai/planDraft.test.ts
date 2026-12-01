@@ -16,7 +16,7 @@ import { MAX_UNIT_MINUTES, unitTimeSchema } from "@/lib/schemas/plan";
 import type { ResolvedModel } from "./resolve";
 import type { PlanDraftEvent, PlanExpandEvent } from "@/lib/planChat";
 import { aliasMaterials, type Breach } from "@/lib/materials";
-import { makeNode, makeRoot, type PlanNode } from "@/lib/planTree";
+import { layout, makeNode, makeRoot, type PlanNode } from "@/lib/planTree";
 import { AIE_MATERIALS, aiePlan } from "@/lib/__fixtures__/aiEngineeringPlan";
 import { LISTED_PROBLEMS, PROBLEM_ITEMS } from "@/lib/__fixtures__/problemList";
 import { DEFAULT_HOURS_PER_WEEK } from "@/lib/studyTime";
@@ -1233,5 +1233,60 @@ describe("a day draft against its parent's imported rows", () => {
     const { node, out } = apply("Learn the guitar");
     expect(out.refused).toHaveLength(1);
     expect(node.practice).toBeUndefined();
+  });
+});
+
+describe("a saved list too fine to plan by", () => {
+  beforeEach(() => {
+    mockedStreamObject.mockReset();
+    mockedGenerateObject.mockReset();
+  });
+
+  /** An 11-minute essay saved with its nine headings as units, as research saved such lists before. */
+  const essay = () =>
+    material("E", {
+      kind: "essay",
+      title: "Senior interviews",
+      minutes: 11,
+      minutesBasis: "measured",
+      toc: {
+        source: "page",
+        url: "https://example.com/E",
+        printPages: false,
+        end: null,
+        chapters: [2, 2, 1, 1, 1, 1, 1, 1, 1].map((minutes, i) => ({ n: null, title: `Heading ${i + 1}`, page: null, minutes, sections: [] })),
+      },
+    });
+  const ctx = { topic: "Interviews", weeks: 1, daysPerWeek: 5, granularity: "day" as const, hoursPerWeek: 5, split: SPLIT };
+  const weekReserving = (covers: { id: string; chapter: number | null }[]) => layout(makeRoot([makeNode({ id: "w1", level: "week", title: "W1", summary: "s", len: 5, covers: covers.map((c) => ({ ...c, note: null, activity: "read" as const })) })]));
+  const promptOf = (call: number) => (mockedStreamObject.mock.calls[call][0] as { prompt: string }).prompt;
+
+  it("a new draft reads the essay whole: no unit is listed, and a Read row of the whole essay stands", async () => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream([{ title: "D1", summary: "s", materials: [{ id: "M1", tier: "must", minutes: 11, note: "whole essay" }] }, ...[2, 3, 4, 5].map((n) => ({ title: `D${n}`, summary: "s" }))]));
+    const events: PlanDraftEvent[] = [];
+    for await (const e of streamPlanDraft({ ...ctx, materials: [essay()] })) events.push(e);
+    expect(promptOf(0)).not.toContain("M1.1");
+    expect(promptOf(0)).not.toContain("itself is not a resource");
+    const finish = events.at(-1);
+    if (finish?.type !== "finish") throw new Error("no finish");
+    expect(finish.root.children![0].materials).toEqual([{ id: "E", tier: "must", minutes: 11, note: "whole essay", chapter: null, activity: "read" }]);
+  });
+
+  it("a week that reserves the essay whole plans its days from the essay as one source", async () => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream([{ title: "D1", summary: "s", materials: [{ id: "M1", tier: "must", minutes: 11, note: "whole essay" }] }, ...[2, 3, 4, 5].map((n) => ({ title: `D${n}`, summary: "s" }))]));
+    const events: PlanExpandEvent[] = [];
+    for await (const e of streamExpandNode({ ...ctx, materials: [essay()], tree: weekReserving([{ id: "E", chapter: null }]), nodeId: "w1", reason: "expand" })) events.push(e);
+    expect(promptOf(0)).toContain("This unit's reservation, the only resources its days may use: M1.");
+    expect(promptOf(0)).not.toContain("M1.1");
+    const finish = events.at(-1);
+    if (finish?.type !== "finish") throw new Error("no finish");
+    expect(finish.children[0].materials).toEqual([{ id: "E", tier: "must", minutes: 11, note: "whole essay", chapter: null, activity: "read" }]);
+  });
+
+  it("a week that already reserves the essay's units by id keeps them listed", async () => {
+    mockedStreamObject.mockReturnValueOnce(fakeStream([1, 2, 3, 4, 5].map((n) => ({ title: `D${n}`, summary: "s" }))));
+    for await (const e of streamExpandNode({ ...ctx, materials: [essay()], tree: weekReserving([{ id: "E", chapter: 1 }, { id: "E", chapter: 2 }]), nodeId: "w1", reason: "expand" })) void e;
+    expect(promptOf(0)).toContain("M1.1–M1.2");
+    expect(promptOf(0)).toContain('M1.1 "Heading 1"');
   });
 });

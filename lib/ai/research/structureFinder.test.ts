@@ -55,6 +55,8 @@ const headings = primerInfo.outline!.headings;
 const split = headings.findIndex((h) => h.anchor === "availability-vs-consistency");
 const splitEnd = headings.findIndex((h, i) => i > split && h.level <= 2);
 const THIRTY = headings.filter((h, i) => (h.level === 2 && i !== split) || (h.level === 3 && i > split && i < splitEnd));
+/** What the thirty sections measure at reading speed: 60 min, 2 min a section on average. */
+const PRIMER_MINUTES = 60;
 
 type Call = { tool: string; input: unknown };
 type Step = Call[] | { text: string };
@@ -147,7 +149,7 @@ describe("itemSample", () => {
 });
 
 describe("the structure finder", () => {
-  it("outlines the primer and keeps the thirty sections it answers with", async () => {
+  it("outlines the primer and reads it whole: the thirty sections it answers with are too small to list", async () => {
     const units = THIRTY.map((h) => ({ title: h.title, at: `${PRIMER}#${h.anchor}`, kind: "read" as const, group: null, minutes: null }));
     const note = "One long README: building blocks, then worked interview questions; best as a reference for design rounds.";
     const { model, calls } = scripted([[{ tool: "outline", input: { url: PRIMER } }], [{ tool: "answer", input: answerOf({ note, units }) }]]);
@@ -156,9 +158,11 @@ describe("the structure finder", () => {
 
     expect(THIRTY).toHaveLength(30);
     expect(result.refused).toBeNull();
-    expect(result.toc!.chapters).toHaveLength(30);
-    expect(result.units).toBe(30);
+    // Thirty sections of about 2 min each: the source keeps their measured size, not a row a section.
+    expect(result.toc).toBeNull();
+    expect(result.units).toBe(0);
     expect(result.note).toBe(note);
+    expect(result.minutes).toBe(PRIMER_MINUTES);
     expect(result.basis).toBe("measured");
     expect(result.counts).toEqual({ searches: 0, fetches: 1 });
     expect(fetchPage).toHaveBeenCalledTimes(1);
@@ -167,7 +171,8 @@ describe("the structure finder", () => {
     expect(logged.every((c) => c.caller === "research")).toBe(true);
     expect(logged[0].facts).toContain(`outline ${PRIMER}`);
     expect(logged[1].facts).toContain("answer");
-    expect(logged[1].facts).toContain("units kept: 30");
+    expect(logged[1].facts).toContain("units kept: 0");
+    expect(logged[1].facts).toContain(`reading units too small to list: 30 units, ${PRIMER_MINUTES} min in all; the source is read whole`);
   });
 
   it("returns the verdict of nothing when the model never answers, and logs the forced last step it ignored", async () => {
@@ -288,6 +293,7 @@ describe("the structure finder", () => {
         .join("")}</ul></article></body></html>`,
       hubUrl,
     );
+    // Ten notes of about 4 min, 40 min in all: too small to list by size, but each is a page of its own, so the list stays.
     const week = (n: number) => extractHtml(`<html><head><title>week${n}</title></head><body><article class="markdown-body"><h1>Week ${n} notes</h1><p>${"word ".repeat(900)}</p></article></body></html>`, folder(n));
     const pages: Record<string, PageInfo> = { [hubUrl]: hub, ...Object.fromEntries(weeks.map((n) => [folder(n), week(n)])) };
     // Ten weeks the hub links, and an eleventh it never mentions: that one is not fetched on the answer's word.
@@ -299,7 +305,7 @@ describe("the structure finder", () => {
     expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([hubUrl, ...weeks.map(folder)]);
     expect(result.counts.fetches).toBe(11);
     expect(result.refused).toBeNull();
-    expect(result.toc!.chapters.map((c) => c.title)).toEqual(weeks.map((n) => `Week ${n} notes`));
+    expect(result.toc!.chapters.map((c) => [c.title, c.minutes, c.url])).toEqual(weeks.map((n) => [`Week ${n} notes`, 4, folder(n)]));
     expect(result.basis).toBe("measured");
     expect(logged.at(-1)!.facts).toEqual(["answer", "units kept: 10", "measured 10 cited pages after the answer", "1 of 11 units point to no fetched page or heading"]);
   });

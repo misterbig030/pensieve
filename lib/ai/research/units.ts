@@ -6,9 +6,11 @@ import {
   MIN_CHAPTERS,
   chapterListSchema,
   clip,
+  tooFineToList,
   type Chapter,
   type ChapterList,
   type Material,
+  type MaterialKind,
   type MinutesBasis,
   type PracticeList,
 } from "@/lib/schemas/material";
@@ -180,6 +182,20 @@ export function checkUnits(input: {
 
   // Rule 13 (above, beside the toc): practice. It never refuses the reading toc; it only makes no list.
   return { toc, minutes, basis, list, refused: null, facts };
+}
+
+/**
+ * Rule 14, run on `checkUnits`' verdict: reading units too small to plan by (`tooFineToList`) make no chapter list. The
+ * check says the units are on the page; this says whether a plan should read them one by one, and units of a minute or
+ * two each would each be a row of their own. The source is then read whole, at the size its units measured, which the
+ * verdict keeps; a practice list beside them stays. Any other verdict is returned as it is.
+ */
+export function withoutFineToc(verdict: UnitsVerdict, kind: MaterialKind): UnitsVerdict {
+  const { toc } = verdict;
+  if (!toc || !tooFineToList(kind, toc)) return verdict;
+  const total = toc.chapters.reduce((sum, c) => sum + (c.minutes ?? 0), 0);
+  const fact = `reading units too small to list: ${toc.chapters.length} units, ${total} min in all; the source is read whole`;
+  return { ...verdict, toc: null, facts: [...verdict.facts, fact] };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { layout, makeNode, makeRoot, type PlanNode } from "@/lib/planTree";
-import type { MaterialPractice, MaterialRef, PracticeCover, PracticeRef } from "@/lib/schemas/material";
+import type { ChapterList, Material, MaterialPractice, MaterialRef, PracticeCover, PracticeRef } from "@/lib/schemas/material";
 import { LISTED_PROBLEMS, PROBLEM_ITEMS } from "@/lib/__fixtures__/problemList";
 import { AIE_HOURS, AIE_MATERIALS, AIE_SHARE, AIE_TOC, aiePlan } from "@/lib/__fixtures__/aiEngineeringPlan";
 import {
@@ -46,8 +46,71 @@ import {
   itemRun,
   plainAliases,
   plainUnitText,
+  withoutFineLists,
 } from "./materials";
 import { itemMinutes, itemPositions, type PracticeFormat } from "./practice";
+
+describe("withoutFineLists", () => {
+  const units = (minutes: (number | null)[]): ChapterList => ({
+    source: "page",
+    url: "https://example.com/essay",
+    printPages: false,
+    end: null,
+    chapters: minutes.map((m, i) => ({ n: null, title: `Heading ${i + 1}`, page: null, minutes: m, sections: [] })),
+  });
+  const source = (id: string, extra: Partial<Material>): Material => ({
+    id, origin: "research", type: "link", kind: "essay", url: `https://example.com/${id}`, title: id, author: null, year: null, why: null, backbone: false, verifiedAt: null, fetchedTitle: null, recommendedBy: [], sig: null, ...extra,
+  });
+  /** An 11-minute essay saved with nine headings as its units, as research saved them before. */
+  const essay = source("E", { minutes: 11, minutesBasis: "measured", uses: "the whole essay", toc: units([2, 2, 1, 1, 1, 1, 1, 1, 1]) });
+  const week = (id: string, covers: { id: string; chapter?: number | null }[]) => makeNode({ id, level: "week", title: id, summary: "s", len: 7, covers: covers.map((c) => ({ note: null, activity: "read" as const, chapter: null, ...c })) });
+
+  it("drops a saved list too fine to plan by, and keeps the source's size and part", () => {
+    const [out] = withoutFineLists([essay], null);
+    expect(out).toEqual({ ...essay, toc: null });
+  });
+
+  it("leaves a book's chapters, a list with a unit of unknown size, and a list of long units", () => {
+    const kept = [
+      source("B", { kind: "book", minutes: 4, toc: units([1, 1, 1, 1]) }),
+      source("U", { minutes: 3, toc: units([1, 1, null]) }),
+      source("L", { minutes: 90, toc: units([30, 30, 30]) }),
+    ];
+    const out = withoutFineLists(kept, null);
+    out.forEach((m, i) => expect(m).toBe(kept[i]));
+  });
+
+  it("keeps a fine list whose units the plan already reads by id, in a heading's covers or a day's Read table", () => {
+    const byUnit = layout(makeRoot([week("w1", [{ id: "E", chapter: 1 }, { id: "E", chapter: 2 }])]));
+    expect(withoutFineLists([essay], byUnit)[0]).toBe(essay);
+    const day = makeNode({ id: "d1", level: "day", title: "d", summary: "s", len: 1, materials: [{ id: "E", tier: "must", minutes: 1, note: null, chapter: 3, activity: "read" }] });
+    const inDays = layout(makeRoot([makeNode({ id: "w1", level: "week", title: "w", summary: "s", len: 1, children: [day] })]));
+    expect(withoutFineLists([essay], inDays)[0]).toBe(essay);
+  });
+
+  it("drops it when the plan reads the source whole, or reads only other sources by unit", () => {
+    const whole = layout(makeRoot([week("w1", [{ id: "E" }, { id: "X", chapter: 1 }])]));
+    expect(withoutFineLists([essay], whole)[0].toc).toBeNull();
+  });
+
+  it("keeps a fine list whose part the allocation chose, even before the plan names a unit: the part is its kept units", () => {
+    // The System Design Primer as an old track saved it: 24 sections of a minute, sections 6–13 kept, 8 min.
+    const part = source("P", { kind: "repo", minutes: 8, minutesBasis: "measured", uses: "the scaling sections", toc: { ...units(Array(24).fill(1)), kept: [6, 7, 8, 9, 10, 11, 12, 13] } });
+    expect(withoutFineLists([part], null)[0]).toBe(part);
+    expect(withoutFineLists([part], layout(makeRoot([week("w1", [{ id: "P" }])])))[0]).toBe(part);
+  });
+
+  it("drops a fine list whose every unit is kept: reading them all is reading the source whole", () => {
+    const all = { ...essay, toc: { ...essay.toc!, kept: [1, 2, 3, 4, 5, 6, 7, 8, 9] } };
+    expect(withoutFineLists([all], null)[0]).toEqual({ ...all, toc: null });
+  });
+
+  it("leaves a list of short pages of their own, whose links the plan reads", () => {
+    const linked = units(Array(10).fill(4));
+    const hub = source("H", { kind: "repo", minutes: 40, toc: { ...linked, chapters: linked.chapters.map((c, i) => ({ ...c, url: `https://example.com/H/week${i + 1}` })) } });
+    expect(withoutFineLists([hub], null)[0]).toBe(hub);
+  });
+});
 
 describe("numberedToc", () => {
   const unnumbered = { ...AIE_TOC, chapters: AIE_TOC.chapters.slice(0, 5).map((c) => ({ ...c, n: null })) };
