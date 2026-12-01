@@ -97,6 +97,8 @@ async function LeafPane({ trackId, root, node, currentLeafId, materials, hoursPe
   const leaf = await getLeafWithContent(node.id, userId);
   const byId = new Map(materials.map((m) => [m.id, m]));
   const readRows = readRowsFor(node.materials, byId);
+  // The lesson is written from materials, and a source read chapter by chapter is several rows of one.
+  const sources = new Set(readRows.map((r) => r.material.id)).size;
   const practiceRows = practiceRowsFor(node.practice, byId);
   const read = sumMinutes(readRows);
   const readMinutes = read.must + read.should;
@@ -160,7 +162,7 @@ async function LeafPane({ trackId, root, node, currentLeafId, materials, hoursPe
           <>
             <h4 className="flex items-center gap-2 text-[13px] font-semibold text-accent-2-700">
               <CircleCheck className="size-4" />
-              {readRows.length > 0 ? `Lesson ready · written from ${readRows.length} material${readRows.length === 1 ? "" : "s"}` : "Lesson ready"}
+              {sources > 0 ? `Lesson ready · written from ${sources} material${sources === 1 ? "" : "s"}` : "Lesson ready"}
             </h4>
             {preview && <p className="text-[14px] leading-relaxed text-foreground/80">{preview}</p>}
             <Link href={`/tracks/${trackId}/nodes/${node.id}`} className="text-[13px] font-semibold text-primary hover:underline">
@@ -171,8 +173,8 @@ async function LeafPane({ trackId, root, node, currentLeafId, materials, hoursPe
           <>
             <h4 className="text-[15px] font-semibold">{isWeek ? "This week's material isn't written yet" : "Today's lesson isn't written yet"}</h4>
             <p className="text-[13.5px] text-muted-foreground">
-              {readRows.length > 0
-                ? `Written from the ${readRows.length === 1 ? "material" : `${readRows.length} materials`} above, and citing only ${readRows.length === 1 ? "it" : "them"}. Generate it when you start.`
+              {sources > 0
+                ? `Written from the ${sources === 1 ? "material" : `${sources} materials`} above, and citing only ${sources === 1 ? "it" : "them"}. Generate it when you start.`
                 : "Generate it now — Pensieve will pull in your sources and cite what it uses."}
             </p>
             <div className="flex flex-col items-start gap-1.5">
