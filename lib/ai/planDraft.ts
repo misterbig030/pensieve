@@ -499,16 +499,18 @@ export function setProblems(node: PlanNode, problems: string[]): void {
  * Plans `first` down to the plan's finest units along its first branch: its children, then its first child's, while
  * the branch is still made of headings and the draft's time allows. Each planned parent keeps its level's problems.
  * Yields each node as it lands and returns the calls' cost. Past the deadline the unit being planned stays a heading.
+ * `depth` caps how many levels below `first` are planned.
  */
 export async function* draftFirstBranch(
   ctx: DraftLevelInput["ctx"],
   root: PlanNode,
   first: PlanNode | undefined,
   log?: GenerationLogContext,
+  depth = Infinity,
 ): AsyncGenerator<{ type: "node"; parentId: string; node: PlanNode }, number> {
   let costUsd = 0;
   let parent = first;
-  while (parent && !unitsAreLeaves(parent.level, ctx.granularity)) {
+  for (let planned = 0; parent && planned < depth && !unitsAreLeaves(parent.level, ctx.granularity); planned++) {
     const left = timeLeft(ctx.deadline);
     if (left !== null && left < STEP_MIN_MS) break;
     const level = childLevel(parent.level)!;

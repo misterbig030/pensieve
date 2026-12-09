@@ -94,10 +94,11 @@ async function runOnce(record: ResearchGoldenRecord, arm: ArmName, run: number):
   const researchMs = Math.round(performance.now() - started);
 
   let plan: PlanNode | null = null;
-  // No split is given, so the draft allocates after research, as in the app.
+  // No split is given, so the draft allocates after research, as in the app. The app stops at the top level; the
+  // metrics and the judges also read the first days, as the learner gets them on planning Week 1.
   let split: PlanSplit | null = null;
   let allocation: RunRecord["allocation"] = null;
-  for await (const event of streamPlanDraft({ ...input, materials: outcome.materials, log })) {
+  for await (const event of streamPlanDraft({ ...input, materials: outcome.materials, log, planFirstBranch: true })) {
     if (event.type === "allocated") allocation = { materials: event.materials, dropped: event.dropped };
     else if (event.type === "split") split = event.split;
     else if (event.type === "finish") plan = event.root;

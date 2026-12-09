@@ -108,6 +108,11 @@ async function draftBlocksWhole(ctx: DraftLevelInput["ctx"], root: PlanNode, blo
   return step.value;
 }
 
+/** How many levels are planned below `node`: 0 for a heading or a leaf, 1 for a week of days, 2 for a month down to days. */
+function plannedDepth(node: PlanNode): number {
+  return node.children ? 1 + Math.max(0, ...node.children.map(plannedDepth)) : 0;
+}
+
 /**
  * Re-drafts the open part of a plan through the outline, as a first draft is drafted: same prompt, sizing and checks,
  * and what breaks a rule comes back as problems on the node the level was planned inside. What the learner has done or
@@ -115,8 +120,9 @@ async function draftBlocksWhole(ctx: DraftLevelInput["ctx"], root: PlanNode, blo
  *
  * - `plan`, or `level` at the top (`parentId: null`): the top-level units up to the last one done or started are kept
  *   unchanged (`keep`); the rest of the plan is re-drafted after them, in blocks when more than `LEAF_CALL_MAX_WEEKS`
- *   week leaves are left (`draftWeekBlocks`). `plan` then plans the first new unit's first branch, unless the plan was
- *   still only its top level (as a new draft leaves it), which it stays.
+ *   week leaves are left (`draftWeekBlocks`). `plan` then plans the first new unit's first branch as many levels down
+ *   as the plan had been planned anywhere: none when it was still only its top level (as a new draft leaves it), weeks
+ *   alone when a month had been split into weeks but none of them into days.
  * - `level` with a heading: the heading stays and its children are re-drafted. A completed or locked heading or child
  *   throws `LockedNodeError` before any call.
  */
@@ -163,8 +169,8 @@ export async function redraftPlan(input: RedraftInput): Promise<RedraftResult> {
   }
 
   const tops = root.children ?? [];
-  // Read before the open units go: whether any unit had been planned below the top level.
-  const planned = tops.some((unit) => unit.children !== null);
+  // Read before the open units go: how many levels below the top any unit had been planned.
+  const depth = Math.max(0, ...tops.map(plannedDepth));
   let last = -1;
   tops.forEach((unit, i) => {
     if (isStarted(unit, input.lockBefore)) last = i;
@@ -188,9 +194,9 @@ export async function redraftPlan(input: RedraftInput): Promise<RedraftResult> {
   const problems = [...top.problems];
   let costUsd = top.costUsd;
 
-  if (scope.kind === "plan" && planned) {
+  if (scope.kind === "plan" && depth > 0) {
     const first = top.nodes[0];
-    const branch = draftFirstBranch(ctx, root, first, input.log);
+    const branch = draftFirstBranch(ctx, root, first, input.log, depth);
     let step = await branch.next();
     while (!step.done) step = await branch.next();
     costUsd += step.value;
