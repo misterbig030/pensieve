@@ -361,7 +361,7 @@ function placeForChecks(tree: PlanNode | undefined, parentId: string | undefined
 
 /** What a level's prompt is built from: the request's context and the level, without the call's model, signal or deadline. */
 export type LevelPromptSource = Pick<DraftLevelInput, "level" | "spans" | "tree" | "parentId" | "keep"> & {
-  ctx: Pick<DraftLevelInput["ctx"], "topic" | "instructions" | "materials" | "granularity" | "weeks" | "daysPerWeek" | "hoursPerWeek" | "split">;
+  ctx: Pick<DraftLevelInput["ctx"], "topic" | "instructions" | "materials" | "granularity" | "weeks" | "daysPerWeek" | "hoursPerWeek" | "split" | "importText">;
 };
 
 /** The units prompt's input for a level, as `draftLevel` builds it; the benchmark's judge reads the same. */
